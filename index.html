@@ -1492,7 +1492,13 @@ Please try one of these compatible browsers:</p>
                 }
 
                 if (deviceInfo.hardware.startsWith('GQ ')) {
-                    pushHTML(`<p>To revert to the original firmware after installing Rad Pro, contact GQ Electronics at <a href="mailto:support@gqelectronicsllc.com">support@gqelectronicsllc.com</a>. Provide your device model and serial number, and request the latest firmware update.</p>`);
+                    if (deviceInfo.version.startsWith('Re2')) {
+                        pushError(`<p>Unfortunately, Rad Pro ${currentRadProVersion} does not support the GQ GMC-800 V2. Check back for future updates.</p>`, false);
+
+                        return;
+                    } else {
+                        pushHTML(`<p>To revert to the original firmware after installing Rad Pro, contact GQ Electronics at <a href="mailto:support@gqelectronicsllc.com">support@gqelectronicsllc.com</a>. Provide your device model and serial number, and request the latest firmware update.</p>`);
+                    }
                 } else if (deviceInfo.version.startsWith('Rad Pro ')) {
                     const version = deviceInfo.version.slice(8)
                     if (version <= "3.0.1") {
