@@ -1478,6 +1478,10 @@ Please try one of these compatible browsers:</p>
                 else
                     pushHTML(`<p>We have detected a <b>${deviceInfo.hardware}</b>, serial number <b>${deviceInfo.id}</b> running <b>${deviceInfo.version}</b>.</p>`)
 
+                if (deviceInfo.hardware == 'GQ GMC-800DE') {
+                    deviceInfo.hardware = "GQ GMC-800";
+                }
+
                 if (!(deviceInfo.hardware in installInfos)) {
                     pushError(`<p>Unfortunately, Rad Pro is not compatible with this device.</p>`, false);
 
