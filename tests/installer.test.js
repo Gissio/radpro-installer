@@ -69,6 +69,15 @@ test('The firmware folder has the current version', () => {
     }
 });
 
+test('Error reports tell where it failed', async () => {
+    const getOps = async name => (await run(name)).browser.trace
+        .filter(line => line.includes('/radpro/error'))
+        .map(line => new URL(line.slice(6)).searchParams.get('op'));
+
+    assert.deepEqual(await getOps('FS-5000 failed erase'), ['eraseFirmwareMemory (page 1), attempt 3']);
+    assert.match((await getOps('FS-5000 stops answering'))[0], /^flashFirmware \(address 0x800[0-9a-f]+\), attempt 0$/);
+});
+
 const messages = {
     'FS-5000 failed erase': /Failed to erase flash memory/,
     'FS-5000 stops answering': /Timeout while waiting for response/,

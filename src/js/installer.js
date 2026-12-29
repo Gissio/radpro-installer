@@ -23,6 +23,24 @@ export async function downloadFirmware(env, languageCode) {
     return await response.blob();
 }
 
+// Tries a bootloader action up to four times, unless the device stops answering
+async function retry(op, action, message) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+        setCurrentOp(`${op}, attempt ${attempt}`);
+
+        try {
+            return await action();
+        } catch (error) {
+            if (!(error instanceof NACKError) &&
+                !(error instanceof InvalidResponseError)) {
+                throw error;
+            }
+        }
+    }
+
+    throw new InvalidResponseError(message);
+}
+
 export async function eraseFirmwareMemory(installInfo, firmware, factoryReset, onProgress) {
     const pageSize = installInfo.flashPageSize;
     const extendedErase = installInfo.extendedErase;
@@ -35,28 +53,9 @@ export async function eraseFirmwareMemory(installInfo, firmware, factoryReset, o
     }
 
     for (let pageIndex = 0; pageIndex < pageNum; pageIndex++) {
-        let attempt = 0;
-        let maxAttempts = 3;
-        while (true) {
-            try {
-                setCurrentOp(`eraseFirmwareMemory (page {pageIndex}, attempt {attempt})`);
-
-                await eraseSystemBootloaderMemory(extendedErase, [pageIndex]);
-
-                break;
-            } catch (error) {
-                if (!(error instanceof NACKError) &&
-                    !(error instanceof InvalidResponseError)) {
-                    throw error;
-                }
-            }
-
-            if (attempt < maxAttempts) {
-                attempt += 1;
-            } else {
-                throw new InvalidResponseError('Failed to erase flash memory.');
-            }
-        }
+        await retry(`eraseFirmwareMemory (page ${pageIndex})`,
+            () => eraseSystemBootloaderMemory(extendedErase, [pageIndex]),
+            'Failed to erase flash memory.');
 
         onProgress((pageIndex + 1) / pageNum);
     }
@@ -75,28 +74,9 @@ export async function flashFirmware(firmware, onProgress) {
         const blockBuffer = await blockBlob.arrayBuffer();
         const blockData = new Uint8Array(blockBuffer);
 
-        let attempt = 0;
-        let maxAttempts = 3;
-        while (true) {
-            try {
-                setCurrentOp(`flashFirmware (page {address}, attempt {attempt})`);
-
-                await writeSystemBootloaderMemory(address, blockData);
-
-                break;
-            } catch (error) {
-                if (!(error instanceof NACKError) &&
-                    !(error instanceof InvalidResponseError)) {
-                    throw error;
-                }
-            }
-
-            if (attempt < maxAttempts) {
-                attempt += 1;
-            } else {
-                throw new InvalidResponseError('Failed to write flash memory.');
-            }
-        }
+        await retry(`flashFirmware (address 0x${address.toString(16)})`,
+            () => writeSystemBootloaderMemory(address, blockData),
+            'Failed to write flash memory.');
 
         onProgress((i + 1) / blockNum);
     }
