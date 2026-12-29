@@ -9,7 +9,8 @@ const syncTimeout = 50;
 const requestTimeout = 50;
 // A block takes 150 ms at 19200 baud
 const readTimeout = 500;
-const writeTimeout = 500;
+// The CH32F103 needs about 350 ms
+const writeTimeout = 2000;
 const erasePageTimeout = 800;
 const eraseAllTimeout = 24000;
 
