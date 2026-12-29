@@ -234,7 +234,9 @@ export async function detectSystemBootloaderDevice() {
         uniqueId = getHexString(uniqueIdData);
         readoutProtected = false;
     } catch (error) {
-        if (!(error instanceof InvalidResponseError)) {
+        // A locked device rejects reading
+        if (!(error instanceof NACKError) &&
+            !(error instanceof InvalidResponseError)) {
             throw error;
         }
 

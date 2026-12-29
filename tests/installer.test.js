@@ -22,6 +22,7 @@ const installs = [
     'FS-5000 switched off after the update',
     'FS-5000 slow baud rate',
     'FS-5000 recovery',
+    'FS-5000 recovery, locked',
     'FS-5000 custom firmware',
     'FS-5000 failed erase and write, retried',
     'GMC-800 update',

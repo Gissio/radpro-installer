@@ -786,7 +786,7 @@ option:checked {
       uniqueId = getHexString(uniqueIdData);
       readoutProtected = false;
     } catch (error) {
-      if (!(error instanceof InvalidResponseError)) {
+      if (!(error instanceof NACKError) && !(error instanceof InvalidResponseError)) {
         throw error;
       }
       uniqueId = "unknown (device is locked)";
