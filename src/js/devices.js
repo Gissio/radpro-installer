@@ -45,6 +45,19 @@ const gc01 = {
     },
 };
 
+const gmc800Keys = {
+    move: 'Press Up / Down',
+    select: 'Press Power',
+    back: 'Press Back',
+    power: 'Hold Power',
+    lock: 'Hold Back + Power',
+    secondary: 'Press Back',
+    reset: 'Hold Back',
+    play: 'Hold Up',
+    pulseSound: 'Hold Down',
+    random: 'Press Power',
+};
+
 // Devices without env can't be updated with the web installer. Disabled devices
 // can't be updated yet: their loader has not been tested on a device.
 //
@@ -158,20 +171,20 @@ export const installInfos = {
         flashSize: 0x40000,
         flashPageSize: 0x800,
         extendedErase: false,
-        keys: {
-            move: 'Press Up / Down',
-            select: 'Press Power',
-            back: 'Press Back',
-            power: 'Hold Power',
-            lock: 'Hold Back + Power',
-            secondary: 'Press Back',
-            reset: 'Hold Back',
-            play: 'Hold Up',
-            pulseSound: 'Hold Down',
-            random: 'Press Power',
-        },
+        keys: gmc800Keys,
     },
-    'GQ GMC-800V2': {},
+    'GQ GMC-800V2': {
+        env: 'gq-gmc800v2',
+        folder: 'GQ GMC-800',
+        disabled: true,
+        firstSupportedVersion: '4.0',
+        usesLoader: true,
+        usesUSB: true,
+        firmwareOffset: 0x5000,
+        flashSize: 0x40000,
+        flashPageSize: 0x800,
+        keys: gmc800Keys,
+    },
     'UNI-T UT334A': {},
 };
 
@@ -255,11 +268,9 @@ export function getDefaultLanguageCode() {
     return (languageCode in languageNameFromCode) ? languageCode : 'en';
 }
 
-// The GMC-800V2 cannot be flashed through the serial port: it is installed
-// through its USB drive bootloader. Detect it from the Rad Pro device ID,
-// or from the stock firmware revision (Re2.00 or higher).
-export function isGQGMC800V2({ hardware, software, version }) {
-    return (hardware === 'GQ GMC-800V2') ||
-        ((software === Software.GQ) && hardware.startsWith('GQ GMC-800') &&
-            (parseFloat(version.slice(2)) >= 2));
+// Rad Pro is installed on the GMC-800V2 through its USB drive bootloader. The
+// original firmware has revision Re2.00 or higher.
+export function isOriginalGMC800V2({ hardware, software, version }) {
+    return (software === Software.GQ) && hardware.startsWith('GQ GMC-800') &&
+        (parseFloat(version.slice(2)) >= 2);
 }

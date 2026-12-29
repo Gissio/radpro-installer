@@ -188,7 +188,8 @@ const enabledPage = page.replaceAll('disabled: true', 'disabled: false');
 for (const [hardware, env, flashSize, size, offset, pageSize, erased] of [
     ['FNIRSI GC-01 (CH32F103C8)', 'fnirsi-gc01_ch32f103r8', 0x10000, 0xa000, 0x4000, 0x400, [0xff, 0xff]],
     ['FNIRSI GC-01 (APM32F103CB)', 'fnirsi-gc01_apm32f103rb', 0x20000, 0xe000, 0x4000, 0x400, [0xff, 0xff]],
-    ['FNIRSI GC-03', 'fnirsi-gc03', 0x40000, 0xe000, 0x6000, 0x1000, [0x39, 0xe3]]
+    ['FNIRSI GC-03', 'fnirsi-gc03', 0x40000, 0xe000, 0x6000, 0x1000, [0x39, 0xe3]],
+    ['GQ GMC-800V2', 'gq-gmc800v2', 0x40000, 0xe000, 0x5000, 0x800, [0xff, 0xff]]
 ]) {
     for (const factoryReset of [false, true]) {
         test(`${hardware} ${factoryReset ? 'factory reset' : 'update'}`, async () => {
@@ -252,7 +253,8 @@ const messages = {
     'FNIRSI GC-03 too old': /starting with Rad Pro 4\.0\. .*devices\/FNIRSI%20GC-03\/install\.md/,
     'Unknown Rad Pro device': /Rad Pro is not compatible with this device/,
     'GMC-800V2 with the original firmware': /GMC-800V2 installation instructions/,
-    'GMC-800V2 with Rad Pro': /GMC-800V2 installation instructions/,
+    'GMC-800V2 update': /web installer is not compatible with this device/,
+    'GMC-800V2 too old': /starting with Rad Pro 4\.0\. .*devices\/GQ%20GMC-800\/install\.md/,
     'Another GQ counter': /Rad Pro is not compatible with this device/,
     'No answer': /We couldn't detect your device/,
     'Browser without Web Serial': /does not support/,

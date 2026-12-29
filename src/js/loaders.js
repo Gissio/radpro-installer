@@ -10,6 +10,7 @@ import bosean_fs1000 from '../loaders/loader-bosean-fs1000.bin';
 import fnirsi_gc01_ch32f103r8 from '../loaders/loader-fnirsi-gc01_ch32f103r8.bin';
 import fnirsi_gc01_apm32f103rb from '../loaders/loader-fnirsi-gc01_apm32f103rb.bin';
 import fnirsi_gc03 from '../loaders/loader-fnirsi-gc03.bin';
+import gq_gmc800v2 from '../loaders/loader-gq-gmc800v2.bin';
 
 import { setCurrentOp } from './analytics.js';
 import { getId, syncBootloader } from './bootloader.js';
@@ -27,6 +28,7 @@ const loaders = {
     'FNIRSI GC-01 (CH32F103C8)': fnirsi_gc01_ch32f103r8,
     'FNIRSI GC-01 (APM32F103CB)': fnirsi_gc01_apm32f103rb,
     'FNIRSI GC-03': fnirsi_gc03,
+    'GQ GMC-800V2': gq_gmc800v2,
 };
 
 const readyTimeout = 3000;

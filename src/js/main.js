@@ -1,6 +1,6 @@
 import { sendDetectAnalytics, sendInstallAnalytics, sendSuccessAnalytics, setCurrentOp } from './analytics.js';
 import { detectBootloaderDevice, startApp, syncBootloader, unprotectReadout } from './bootloader.js';
-import { Software, currentRadProVersion, installInfos, isGQGMC800V2 } from './devices.js';
+import { Software, currentRadProVersion, installInfos, isOriginalGMC800V2 } from './devices.js';
 import { detectGQDevice, resetGQDevice, startGQBootloader } from './gq.js';
 import { checkFirmware, downloadFirmware, eraseFirmware, flashBase, writeFirmware } from './installer.js';
 import { detectLoaderDevice, reconnectTimeout, startLoader } from './loaders.js';
@@ -179,7 +179,7 @@ async function step1() {
             deviceInfo.hardware = 'GQ GMC-800';
         }
 
-        if (isGQGMC800V2(deviceInfo)) {
+        if (isOriginalGMC800V2(deviceInfo)) {
             await closePort();
 
             pushHTML(`<h2>Step 2: Installation</h2>
@@ -209,7 +209,7 @@ async function step1() {
             return;
         }
 
-        if (deviceInfo.hardware.startsWith('GQ ')) {
+        if (deviceInfo.hardware === 'GQ GMC-800') {
             pushHTML(`<p>To revert to the original firmware after installing Rad Pro, contact GQ Electronics at <a href="mailto:support@gqelectronicsllc.com">support@gqelectronicsllc.com</a>. Provide your device model and serial number, and request the latest firmware update.</p>`);
         }
 
@@ -311,7 +311,7 @@ async function step2() {
 
         setCurrentOp('restartDevice');
 
-        if (deviceInfo.hardware.startsWith('GQ ')) {
+        if (deviceInfo.hardware === 'GQ GMC-800') {
             await resetGQDevice(false);
         } else {
             const isReady = usesUSB ? waitForPort(reconnectTimeout) : null;
