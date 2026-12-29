@@ -176,7 +176,7 @@ async function step1() {
         }
 
         const installInfo = installInfos[deviceInfo.hardware];
-        if (!('env' in installInfo)) {
+        if (!('env' in installInfo) || installInfo.disabled) {
             pushError(`<p>Unfortunately, the Rad Pro web installer is not compatible with this device. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.</p>`, false);
 
             return;

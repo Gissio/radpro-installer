@@ -2,6 +2,8 @@
 
 export const currentRadProVersion = '3.2';
 
+// Disabled devices can't be updated yet: their system bootloader can't use the
+// serial port.
 export const installInfos = {
     'FS2011 (STM32F051C8)': {
     },
@@ -17,6 +19,7 @@ export const installInfos = {
         flashPageSize: 0x800,
         extendedErase: true,
         env: 'bosean-fs600',
+        disabled: true,
         instructions: `<p>Here are the essential controls</p>
 
 <b>Navigation</b>
@@ -57,6 +60,7 @@ export const installInfos = {
         flashPageSize: 0x800,
         extendedErase: true,
         env: 'bosean-fs1000',
+        disabled: true,
         instructions: `<p>Use the following controls to operate your device:</p>
 
 <p><b>Navigation</b></p>

@@ -83,6 +83,7 @@ const messages = {
     'FS-5000 stops answering': /Timeout while waiting for response/,
     'FS-5000 too old': /not compatible with devices running Rad Pro 3\.0\.1 or earlier/,
     'FS-5000 missing firmware': /Could not download/,
+    'FS-600 update': /web installer is not compatible with this device/,
     'FS2011': /web installer is not compatible with this device/,
     'Unknown Rad Pro device': /Rad Pro is not compatible with this device/,
     'GMC-800V2 with the original firmware': /GMC-800V2 installation instructions/,

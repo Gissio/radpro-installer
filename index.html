@@ -244,6 +244,7 @@ option:checked {
       flashPageSize: 2048,
       extendedErase: true,
       env: "bosean-fs600",
+      disabled: true,
       instructions: `<p>Here are the essential controls</p>
 
 <b>Navigation</b>
@@ -284,6 +285,7 @@ option:checked {
       flashPageSize: 2048,
       extendedErase: true,
       env: "bosean-fs1000",
+      disabled: true,
       instructions: `<p>Use the following controls to operate your device:</p>
 
 <p><b>Navigation</b></p>
@@ -1203,7 +1205,7 @@ Please try one of these compatible browsers:</p>
         return;
       }
       const installInfo = installInfos[deviceInfo.hardware];
-      if (!("env" in installInfo)) {
+      if (!("env" in installInfo) || installInfo.disabled) {
         pushError(`<p>Unfortunately, the Rad Pro web installer is not compatible with this device. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.</p>`, false);
         return;
       }
