@@ -55,6 +55,9 @@ export function getInstructionsHTML(hardware, firmware) {
         const items = Object.entries(actions)
             .filter(([action]) => action in keys)
             .map(([action, description]) => `<li><b>${keys[action]}:</b> ${description}</li>`);
+        if (!items.length) {
+            return '';
+        }
 
         return `<p><b>${title}</b></p>
 <ul>

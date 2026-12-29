@@ -120,16 +120,18 @@ test('A wrong custom firmware can be replaced', async () => {
     assert.deepEqual(counter.flash.slice(0, file.length), file);
 });
 
-test('A version that is not published for a device is not offered', async () => {
-    const { browser, counter } = await run('FS2011 without a file');
+for (const [name, env] of [['FS2011', 'fs2011-stm32f051c8'], ['FNIRSI GC-01', 'fnirsi-gc01_apm32f103rb']]) {
+    test(`${name}: a version that is not published is not offered`, async () => {
+        const { browser, counter } = await run(`${name} without a file`);
 
-    if (!getPublishedEnvs().includes('fs2011-stm32f051c8')) {
-        assert.ok(browser.elements.step2Button.disabled);
-        assert.match(browser.elements.step2InstructionsP.text, /is not available for this device here/);
-        assert.doesNotMatch(browser.html, /Step 3: |>Error</);
-        assert.ok(isUnchanged(counter));
-    }
-});
+        if (!getPublishedEnvs().includes(env)) {
+            assert.ok(browser.elements.step2Button.disabled);
+            assert.match(browser.elements.step2InstructionsP.text, /is not available for this device here/);
+            assert.doesNotMatch(browser.html, /Step 3: |>Error</);
+            assert.ok(isUnchanged(counter));
+        }
+    });
+}
 
 test('The controls are those of the installed version', async () => {
     const fs5000 = { hardware: 'Bosean FS-5000', size: 0xd000 };
@@ -248,6 +250,8 @@ for (const [hardware, env, flashSize, size, offset, pageSize, erased] of [
             assert.match(browser.html, /<h2>Step 5: /);
             assert.doesNotMatch(browser.html, />Error</);
             assert.equal(counter.mode, 'radpro');
+            // The CH32F103 has no random generator
+            assert.equal(browser.html.includes('Random generator'), !hardware.includes('CH32'));
             assert.ok(counter.requests.some(request => request.startsWith('SET deviceTime ')));
             assert.deepEqual(new Uint8Array(counter.loader),
                 new Uint8Array(readFileSync(new URL(`../src/loaders/loader-${env}.bin`, import.meta.url))));
@@ -420,7 +424,6 @@ test('Settings with failures, retried', async () => {
 });
 
 const messages = {
-    'FNIRSI GC-01 update': /web installer is not compatible with this device/,
     'FNIRSI GC-01 too old': /starting with Rad Pro 4\.0\. .*devices\/FNIRSI%20GC-01\/install\.md/,
     'FS-5000 failed erase': /Failed to erase flash memory/,
     'FS-5000 stops answering': /Failed to write flash memory/,

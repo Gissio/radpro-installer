@@ -26,7 +26,6 @@ const fs2011 = {
 
 const gc01 = {
     folder: 'FNIRSI GC-01',
-    disabled: true,
     firstSupportedVersion: '4.0',
     usesLoader: true,
     usesUSB: true,
@@ -44,7 +43,6 @@ const gc01 = {
         secondary: 'Press Left',
         reset: 'Hold Left',
         pulseSound: 'Hold Right',
-        random: 'Press Right',
     },
 };
 
@@ -178,7 +176,7 @@ export const installInfos = {
         },
     },
     'FNIRSI GC-01 (CH32F103C8)': { env: 'fnirsi-gc01_ch32f103r8', flashSize: 0x10000, ...gc01 },
-    'FNIRSI GC-01 (APM32F103CB)': { env: 'fnirsi-gc01_apm32f103rb', flashSize: 0x20000, ...gc01 },
+    'FNIRSI GC-01 (APM32F103CB)': { env: 'fnirsi-gc01_apm32f103rb', flashSize: 0x20000, ...gc01, keys: { ...gc01.keys, random: 'Press Right' } },
     'FNIRSI GC-03': {
         env: 'fnirsi-gc03',
         folder: 'FNIRSI GC-03',

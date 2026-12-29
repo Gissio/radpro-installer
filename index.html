@@ -337,7 +337,6 @@ option:checked {
   };
   var gc01 = {
     folder: "FNIRSI GC-01",
-    disabled: true,
     firstSupportedVersion: "4.0",
     usesLoader: true,
     usesUSB: true,
@@ -354,8 +353,7 @@ option:checked {
       view: "Press Up / Down",
       secondary: "Press Left",
       reset: "Hold Left",
-      pulseSound: "Hold Right",
-      random: "Press Right"
+      pulseSound: "Hold Right"
     }
   };
   var gmc800Keys = {
@@ -473,7 +471,7 @@ option:checked {
       }
     },
     "FNIRSI GC-01 (CH32F103C8)": { env: "fnirsi-gc01_ch32f103r8", flashSize: 65536, ...gc01 },
-    "FNIRSI GC-01 (APM32F103CB)": { env: "fnirsi-gc01_apm32f103rb", flashSize: 131072, ...gc01 },
+    "FNIRSI GC-01 (APM32F103CB)": { env: "fnirsi-gc01_apm32f103rb", flashSize: 131072, ...gc01, keys: { ...gc01.keys, random: "Press Right" } },
     "FNIRSI GC-03": {
       env: "fnirsi-gc03",
       folder: "FNIRSI GC-03",
@@ -1443,6 +1441,9 @@ option:checked {
     const keys = isRadPro3 && keys3 || currentKeys;
     const sections = Object.entries(keyActions).map(([title, actions]) => {
       const items = Object.entries(actions).filter(([action]) => action in keys).map(([action, description]) => `<li><b>${keys[action]}:</b> ${description}</li>`);
+      if (!items.length) {
+        return "";
+      }
       return `<p><b>${title}</b></p>
 <ul>
 ${items.join("\n")}
