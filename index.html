@@ -696,8 +696,8 @@
 
                 return;
             } catch (error) {
-                if (!(error instanceof InvalidResponseError) ||
-                    !(error instanceof NACKError) ||
+                if (!(error instanceof InvalidResponseError) &&
+                    !(error instanceof NACKError) &&
                     !(error instanceof TimeoutError)) {
                     throw error;
                 }
@@ -1255,7 +1255,7 @@
 
                         break;
                     } catch (error) {
-                        if (!(error instanceof NACKError) ||
+                        if (!(error instanceof NACKError) &&
                             !(error instanceof InvalidResponseError)) {
                             throw error;
                         }
@@ -1297,7 +1297,7 @@
 
                         break;
                     } catch (error) {
-                        if (!(error instanceof NACKError) ||
+                        if (!(error instanceof NACKError) &&
                             !(error instanceof InvalidResponseError)) {
                             throw error;
                         }
