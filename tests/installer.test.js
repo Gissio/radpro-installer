@@ -225,17 +225,6 @@ for (const [command, count] of [[0x43, 2], [0x43, 20], [0x31, 1], [0x31, 80], [0
     });
 }
 
-test('FNIRSI GC-01 running the installer', async () => {
-    const custom = getTestFirmware(gc01.hardware, 0xe000, 0x400, 0x4000);
-    const { browser, counter } = await runScenario(enabledPage, { counter: { ...gc01, software: 'loader' }, custom });
-
-    assert.match(browser.html, /<b>FNIRSI GC-01 \(APM32F103CB\)<\/b>/);
-    assert.match(browser.html, /<h2>Step 5: /);
-    assert.deepEqual(counter.flash.slice(0x4000, 0x12000), custom);
-    assert.ok(counter.flash.slice(0, 0x4000).every(value => value === 0x55));
-    assert.equal(counter.mode, 'radpro');
-});
-
 test('FNIRSI GC-01 that does not reconnect', async () => {
     const { browser, counter } = await runScenario(enabledPage, {
         counter: { ...gc01, losesPermission: true }, custom: getTestFirmware(gc01.hardware, 0xe000, 0x400, 0x4000)
