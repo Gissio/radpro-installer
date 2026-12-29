@@ -54,6 +54,7 @@ const gc01 = {
 // usesUSB: whether the microcontroller is the USB device, whose port disappears
 // when it restarts
 // firmwareOffset: where the firmware starts, after the manufacturer's bootloader
+// writesEmptyBlocks: whether erased flash memory does not read as 0xff
 // keys: how to start each action of keyActions
 export const installInfos = {
     'FS2011 (STM32F051C8)': { env: 'fs2011-stm32f051c8', ...fs2011 },
@@ -125,7 +126,31 @@ export const installInfos = {
     },
     'FNIRSI GC-01 (CH32F103C8)': { env: 'fnirsi-gc01_ch32f103r8', flashSize: 0x10000, ...gc01 },
     'FNIRSI GC-01 (APM32F103CB)': { env: 'fnirsi-gc01_apm32f103rb', flashSize: 0x20000, ...gc01 },
-    'FNIRSI GC-03': {},
+    'FNIRSI GC-03': {
+        env: 'fnirsi-gc03',
+        folder: 'FNIRSI GC-03',
+        disabled: true,
+        firstSupportedVersion: '4.0',
+        usesLoader: true,
+        usesUSB: true,
+        firmwareOffset: 0x6000,
+        // Without the last page, which stores the manufacturer's tube settings
+        flashSize: 0x3f000,
+        flashPageSize: 0x1000,
+        writesEmptyBlocks: true,
+        keys: {
+            move: 'Rotate the knob',
+            select: 'Press OK',
+            back: 'Press Back',
+            power: 'Hold Power',
+            displayOff: 'Press Power',
+            lock: 'Hold Back + Power',
+            secondary: 'Press Back',
+            reset: 'Hold Back',
+            pulseSound: 'Hold OK',
+            random: 'Press OK',
+        },
+    },
     'GQ GMC-800': {
         env: 'gq-gmc800',
         productId: 0x414,

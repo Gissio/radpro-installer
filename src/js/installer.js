@@ -111,10 +111,10 @@ export async function eraseFirmware({ flashSize, flashPageSize, firmwareOffset =
 }
 
 // Writes an erased page, and reads it back
-async function writePage(address, data) {
+async function writePage(address, data, writesEmptyBlocks) {
     for (let offset = data.length - blockSize; offset >= 0; offset -= blockSize) {
         const block = data.subarray(offset, offset + blockSize);
-        if (block.some(value => value !== 0xff)) {
+        if (writesEmptyBlocks || block.some(value => value !== 0xff)) {
             await writeMemory(address + offset, block);
         }
     }
@@ -129,7 +129,7 @@ async function writePage(address, data) {
 
 // Writes backwards: until the end, the first block is empty and the firmware
 // can't start
-export async function writeFirmware({ flashPageSize, firmwareOffset = 0, extendedErase }, firmware, onProgress) {
+export async function writeFirmware({ flashPageSize, firmwareOffset = 0, extendedErase, writesEmptyBlocks }, firmware, onProgress) {
     const firstPage = firmwareOffset / flashPageSize;
     const pageNum = Math.ceil(firmware.length / flashPageSize);
 
@@ -146,7 +146,7 @@ export async function writeFirmware({ flashPageSize, firmwareOffset = 0, extende
                     await erasePage(firstPage + page, extendedErase);
                 }
 
-                await writePage(address, data);
+                await writePage(address, data, writesEmptyBlocks);
             },
             'Failed to write flash memory.');
 

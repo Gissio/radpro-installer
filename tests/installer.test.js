@@ -185,15 +185,16 @@ test('Each FS2011 gets its own loader', async () => {
 // The page, with the devices that are still disabled
 const enabledPage = page.replaceAll('disabled: true', 'disabled: false');
 
-for (const [hardware, env, flashSize, size] of [
-    ['FNIRSI GC-01 (CH32F103C8)', 'fnirsi-gc01_ch32f103r8', 0x10000, 0xa000],
-    ['FNIRSI GC-01 (APM32F103CB)', 'fnirsi-gc01_apm32f103rb', 0x20000, 0xe000]
+for (const [hardware, env, flashSize, size, offset, pageSize, erased] of [
+    ['FNIRSI GC-01 (CH32F103C8)', 'fnirsi-gc01_ch32f103r8', 0x10000, 0xa000, 0x4000, 0x400, [0xff, 0xff]],
+    ['FNIRSI GC-01 (APM32F103CB)', 'fnirsi-gc01_apm32f103rb', 0x20000, 0xe000, 0x4000, 0x400, [0xff, 0xff]],
+    ['FNIRSI GC-03', 'fnirsi-gc03', 0x40000, 0xe000, 0x6000, 0x1000, [0x39, 0xe3]]
 ]) {
     for (const factoryReset of [false, true]) {
         test(`${hardware} ${factoryReset ? 'factory reset' : 'update'}`, async () => {
-            const custom = getTestFirmware(hardware, size, 0x400, 0x4000);
+            const custom = getTestFirmware(hardware, size, pageSize, offset);
             const { browser, counter } = await runScenario(enabledPage, {
-                counter: { ...gc01, hardware, flashSize }, custom, factoryReset
+                counter: { ...gc01, hardware, flashSize, pageSize, erased }, custom, factoryReset
             });
 
             assert.match(browser.html, /<h2>Step 5: /);
@@ -203,11 +204,13 @@ for (const [hardware, env, flashSize, size] of [
             assert.deepEqual(new Uint8Array(counter.loader),
                 new Uint8Array(readFileSync(new URL(`../src/loaders/loader-${env}.bin`, import.meta.url))));
 
-            // Keeps the manufacturer's bootloader
-            const end = 0x4000 + size;
-            assert.ok(counter.flash.slice(0, 0x4000).every(value => value === 0x55));
-            assert.deepEqual(counter.flash.slice(0x4000, end), custom);
-            assert.ok(counter.flash.slice(end).every(value => value === (factoryReset ? 0xff : 0x55)));
+            // Keeps the manufacturer's bootloader, and tube settings of the GC-03
+            const end = offset + size;
+            const dataEnd = (hardware === 'FNIRSI GC-03') ? 0x3f000 : flashSize;
+            assert.ok(counter.flash.slice(0, offset).every(value => value === 0x55));
+            assert.deepEqual(counter.flash.slice(offset, end), custom);
+            assert.ok(counter.flash.slice(end, dataEnd).every((value, i) => value === (factoryReset ? erased[i % 2] : 0x55)));
+            assert.ok(counter.flash.slice(dataEnd).every(value => value === 0x55));
         });
     }
 }
@@ -245,7 +248,8 @@ const messages = {
     'FS-5000 missing firmware': /Could not download/,
     'FS-600 too old': /starting with Rad Pro 4\.0\. .*devices\/Bosean%20FS-600%2C%20FS-1000\/install\.md/,
     'FS-600 update': /web installer is not compatible with this device/,
-    'FNIRSI GC-03': /web installer is not compatible with this device/,
+    'FNIRSI GC-03 update': /web installer is not compatible with this device/,
+    'FNIRSI GC-03 too old': /starting with Rad Pro 4\.0\. .*devices\/FNIRSI%20GC-03\/install\.md/,
     'Unknown Rad Pro device': /Rad Pro is not compatible with this device/,
     'GMC-800V2 with the original firmware': /GMC-800V2 installation instructions/,
     'GMC-800V2 with Rad Pro': /GMC-800V2 installation instructions/,

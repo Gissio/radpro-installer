@@ -20,6 +20,7 @@ const xor = data => data.reduce((a, b) => a ^ b, 0);
 // * software: 'radpro', 'gq', or 'bootloader' (recovery mode)
 // * bootloader: false if START bootloader leads nowhere
 // * productId, flashSize, pageSize, extendedErase: bootloader properties
+// * erased: what erased flash memory reads as (default: 0xffff)
 // * usesLoader: whether START bootloader receives a loader
 // * usesUSB: whether its port disappears when it restarts
 // * resetLines: whether DTR and RTS select the bootloader and reset
@@ -31,7 +32,7 @@ const xor = data => data.reduce((a, b) => a ^ b, 0);
 export class Counter {
     constructor(options) {
         this.onReconnect = () => { };
-        Object.assign(this, { bootloader: true, serial: '0123456789abcdef01234567', fail: () => null }, options);
+        Object.assign(this, { bootloader: true, serial: '0123456789abcdef01234567', erased: [0xff, 0xff], fail: () => null }, options);
 
         this.flash = new Uint8Array(this.flashSize ?? 0).fill(0x55);
         this.requests = [];
@@ -325,7 +326,7 @@ export class Counter {
 
                         data.slice(1, -1).forEach((value, i) => {
                             const offset = address - FLASH_BASE + i;
-                            if (this.flash[offset] !== 0xff) {
+                            if (this.flash[offset] !== this.erased[offset % 2]) {
                                 throw new Error(`Write to 0x${offset.toString(16)}, which is not erased`);
                             }
                             this.flash[offset] = value;
@@ -373,7 +374,9 @@ export class Counter {
         }
 
         for (const page of pages) {
-            this.flash.fill(0xff, page * this.pageSize, (page + 1) * this.pageSize);
+            for (let i = page * this.pageSize; i < (page + 1) * this.pageSize; i++) {
+                this.flash[i] = this.erased[i % 2];
+            }
         }
 
         return [ACK];

@@ -91,7 +91,7 @@ export function getTestFirmware(hardware, size, pageSize, offset = 0) {
     firmware.write(`${hardware};Rad Pro 4.0/en`, 0x100);
     firmware.writeUInt32LE(0x08000000 + offset + size, 0x20);
     firmware.writeUInt32LE(pageSize, 0x24);
-    // Empty blocks, which are not written
+    // Empty blocks
     firmware.fill(0xff, 0x9000, size);
 
     return sign(firmware, offset);
@@ -175,7 +175,8 @@ export const scenarios = {
     'FS2011 too old': { counter: { ...fs2011, version: '3.2/en' } },
     'FNIRSI GC-01 update': { counter: gc01 },
     'FNIRSI GC-01 too old': { counter: { ...gc01, version: '3.1.1/en' } },
-    'FNIRSI GC-03': { counter: { ...radpro, hardware: 'FNIRSI GC-03' } },
+    'FNIRSI GC-03 update': { counter: { ...gc01, hardware: 'FNIRSI GC-03' } },
+    'FNIRSI GC-03 too old': { counter: { ...radpro, hardware: 'FNIRSI GC-03' } },
     'Unknown Rad Pro device': { counter: { ...radpro, hardware: 'Acme 1' } },
     'GMC-800 update': { counter: { ...devices.gmc800, ...radpro } },
     'GMC-800 installation': { counter: { ...devices.gmc800, ...gq, hardware: 'GMC-800' }, after: devices.gmc800.hardware },
