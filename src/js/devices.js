@@ -35,6 +35,7 @@ const gc01 = {
     keys: {
         move: 'Press Up / Down',
         select: 'Press Right',
+        selectItem: 'Press OK',
         back: 'Press Left',
         power: 'Hold OK',
         displayOff: 'Press OK',
@@ -89,6 +90,7 @@ export const installInfos = {
         keys: {
             move: 'Press Up / Down',
             select: 'Press Right',
+            selectItem: 'Press OK',
             back: 'Press Back',
             power: 'Hold OK',
             lock: 'Hold Back + OK',
