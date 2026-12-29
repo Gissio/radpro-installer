@@ -1,0 +1,147 @@
+body {
+    width: 100%;
+    max-width: 40rem;
+    margin: 2rem auto 6rem auto;
+    padding: 0;
+    font-family: "Noto Sans", sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 370;
+    font-style: normal;
+    font-variation-settings: "wdth" 100;
+    background-color: rgb(255, 255, 255);
+    color: rgb(26, 26, 26);
+}
+
+a {
+    color: rgb(26, 26, 26);
+}
+
+h1 {
+    margin: 2rem 1rem 1rem 1rem;
+    font-weight: 570;
+    font-size: 3rem;
+}
+
+h1 a {
+    text-decoration: none;
+}
+
+h2 {
+    margin: 2rem 1rem 1rem 1rem;
+    font-weight: 570;
+    font-size: 2rem;
+}
+
+p {
+    margin: 1rem;
+    font-size: 1rem;
+    line-height: 1.5rem;
+}
+
+b {
+    font-weight: 570;
+}
+
+ul {
+    margin: 1rem;
+}
+
+button {
+    display: inline-block;
+    width: 10rem;
+    border: 0.0625rem;
+    border-radius: 0.375rem;
+    padding: 0.4375rem;
+    text-align: center;
+    text-decoration: none;
+    font-size: 1rem;
+    font-weight: 570;
+    background-color: rgba(0, 0, 0, 0.6);
+    color: rgb(255, 255, 255);
+    border-color: rgba(0, 0, 0, 0.1);
+    transition-duration: 0.3s;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: rgba(0, 0, 0, 0.7);
+}
+
+button:active {
+    background-color: rgba(0, 0, 0, 0.8);
+}
+
+button:disabled {
+    background-color: rgba(0, 0, 0, 0.2);
+    cursor: default;
+}
+
+select {
+    display: inline-block;
+    width: 10rem;
+    border: 0.0625rem solid rgb(205, 205, 205);
+    border-radius: 0.375rem;
+    padding: 0.4375rem 1rem;
+    appearance: none;
+    outline: none;
+    font-size: 1rem;
+    font-weight: 570;
+    background-color: rgb(255, 255, 255);
+    background-image: url("data:image/svg+xml;utf8,<svg fill='rgba(0, 0, 0, 0.55)' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/><path d='M0 0h24v24H0z' fill='none'/></svg>");
+    background-repeat: no-repeat;
+    background-position-x: 100%;
+    background-position-y: center;
+    color: #1a1a1a;
+}
+
+select:open {
+    background-color: #ebebeb;
+}
+
+option {
+    height: 2rem;
+    padding: 0.4375rem;
+    background-color: rgb(255, 255, 255);
+    font-size: 1rem;
+    font-weight: 370;
+}
+
+option:hover {
+    background-color: rgb(200, 112, 214);
+}
+
+option:checked {
+    background-color: rgba(48, 87, 146, 0.1);
+    font-weight: 570;
+}
+
+.tableEntry {
+    display: inline-block;
+    width: 8rem;
+}
+
+#dropZone {
+    position: fixed;
+    display: flex;
+    inset: 0;
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.33);
+    backdrop-filter: blur(2px);
+    transition-duration: 0.15s;
+}
+
+.dropCard {
+    padding: 2rem;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 0.25rem dashed rgba(0, 0, 0, 0.8);
+    text-align: center;
+    animation: pop 150ms ease-out;
+}
+
+.dropTitle {
+    font-size: 1.5rem;
+    font-weight: 600;
+}
