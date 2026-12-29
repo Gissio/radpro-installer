@@ -54,9 +54,9 @@ export function checkFirmware(firmware, hardware) {
 
     const view = new DataView(firmware.buffer);
     const isLargeEnough = (firmware.length >= 0x28);
-    const size = isLargeEnough ? view.getUint32(0x20, true) - flashBase : 0;
-    const { flashSize, flashPageSize } = installInfos[hardware];
-    if ((size <= 0) || (size >= flashSize) || (size % flashPageSize) ||
+    const { flashSize, flashPageSize, firmwareOffset = 0 } = installInfos[hardware];
+    const size = isLargeEnough ? view.getUint32(0x20, true) - flashBase - firmwareOffset : 0;
+    if ((size <= 0) || (firmwareOffset + size >= flashSize) || (size % flashPageSize) ||
         (view.getUint32(0x24, true) !== flashPageSize)) {
         throw new FirmwareError(`This file is not a signed Rad Pro firmware: it has no valid settings address and size at 0x20. If you built it yourself, sign it with ${signLink}.`);
     }
@@ -95,12 +95,15 @@ async function retry(op, action, message) {
     throw new InvalidResponseError(message);
 }
 
-export async function eraseFirmware({ flashSize, flashPageSize, extendedErase }, firmware, factoryReset, onProgress) {
-    const pageNum = Math.ceil((factoryReset ? flashSize : firmware.length) / flashPageSize);
+// Erases the start of the firmware first: from then on, a manufacturer's
+// bootloader stays active after a reset
+export async function eraseFirmware({ flashSize, flashPageSize, firmwareOffset = 0, extendedErase }, firmware, factoryReset, onProgress) {
+    const firstPage = firmwareOffset / flashPageSize;
+    const pageNum = Math.ceil((factoryReset ? flashSize - firmwareOffset : firmware.length) / flashPageSize);
 
     for (let page = 0; page < pageNum; page++) {
         await retry(`eraseFirmware (page ${page})`,
-            () => erasePage(page, extendedErase),
+            () => erasePage(firstPage + page, extendedErase),
             'Failed to erase flash memory.');
 
         onProgress((page + 1) / pageNum);
@@ -126,12 +129,13 @@ async function writePage(address, data) {
 
 // Writes backwards: until the end, the first block is empty and the firmware
 // can't start
-export async function writeFirmware({ flashPageSize, extendedErase }, firmware, onProgress) {
+export async function writeFirmware({ flashPageSize, firmwareOffset = 0, extendedErase }, firmware, onProgress) {
+    const firstPage = firmwareOffset / flashPageSize;
     const pageNum = Math.ceil(firmware.length / flashPageSize);
 
     for (let page = pageNum - 1; page >= 0; page--) {
         const offset = page * flashPageSize;
-        const address = flashBase + offset;
+        const address = flashBase + firmwareOffset + offset;
 
         const data = new Uint8Array(flashPageSize).fill(0xff);
         data.set(firmware.subarray(offset, offset + flashPageSize));
@@ -139,7 +143,7 @@ export async function writeFirmware({ flashPageSize, extendedErase }, firmware, 
         await retry(`writeFirmware (address 0x${address.toString(16)})`,
             async attempt => {
                 if (attempt > 0) {
-                    await erasePage(page, extendedErase);
+                    await erasePage(firstPage + page, extendedErase);
                 }
 
                 await writePage(address, data);

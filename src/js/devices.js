@@ -23,12 +23,37 @@ const fs2011 = {
     },
 };
 
+const gc01 = {
+    folder: 'FNIRSI GC-01',
+    disabled: true,
+    firstSupportedVersion: '4.0',
+    usesLoader: true,
+    usesUSB: true,
+    firmwareOffset: 0x4000,
+    flashPageSize: 0x400,
+    keys: {
+        move: 'Press Up / Down',
+        select: 'Press Right',
+        back: 'Press Left',
+        power: 'Hold OK',
+        displayOff: 'Press OK',
+        lock: 'Hold Left + OK',
+        secondary: 'Press Left',
+        reset: 'Hold Left',
+        pulseSound: 'Hold Right',
+        random: 'Press Right',
+    },
+};
+
 // Devices without env can't be updated with the web installer. Disabled devices
 // can't be updated yet: their loader has not been tested on a device.
 //
 // folder: folder of the installation instructions in docs/devices
 // firstSupportedVersion: first version that can be updated (default: all)
 // usesLoader: whether the device is updated with a loader (see loaders.js)
+// usesUSB: whether the microcontroller is the USB device, whose port disappears
+// when it restarts
+// firmwareOffset: where the firmware starts, after the manufacturer's bootloader
 // keys: how to start each action of keyActions
 export const installInfos = {
     'FS2011 (STM32F051C8)': { env: 'fs2011-stm32f051c8', ...fs2011 },
@@ -98,8 +123,8 @@ export const installInfos = {
             random: 'Short Hold Down',
         },
     },
-    'FNIRSI GC-01 (CH32F103C8)': {},
-    'FNIRSI GC-01 (APM32F103CB)': {},
+    'FNIRSI GC-01 (CH32F103C8)': { env: 'fnirsi-gc01_ch32f103r8', flashSize: 0x10000, ...gc01 },
+    'FNIRSI GC-01 (APM32F103CB)': { env: 'fnirsi-gc01_apm32f103rb', flashSize: 0x20000, ...gc01 },
     'FNIRSI GC-03': {},
     'GQ GMC-800': {
         env: 'gq-gmc800',

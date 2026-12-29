@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
 import { currentRadProVersion, getPublishedEnvs, languageNameFromCode } from '../src/js/devices.js';
-import { customFirmwares, devices, getTestFirmware, runScenario, scenarios } from './scenarios.js';
+import { customFirmwares, devices, gc01, getTestFirmware, runScenario, scenarios } from './scenarios.js';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -182,7 +182,61 @@ test('Each FS2011 gets its own loader', async () => {
     }
 });
 
+// The page, with the devices that are still disabled
+const enabledPage = page.replaceAll('disabled: true', 'disabled: false');
+
+for (const [hardware, env, flashSize, size] of [
+    ['FNIRSI GC-01 (CH32F103C8)', 'fnirsi-gc01_ch32f103r8', 0x10000, 0xa000],
+    ['FNIRSI GC-01 (APM32F103CB)', 'fnirsi-gc01_apm32f103rb', 0x20000, 0xe000]
+]) {
+    for (const factoryReset of [false, true]) {
+        test(`${hardware} ${factoryReset ? 'factory reset' : 'update'}`, async () => {
+            const custom = getTestFirmware(hardware, size, 0x400, 0x4000);
+            const { browser, counter } = await runScenario(enabledPage, {
+                counter: { ...gc01, hardware, flashSize }, custom, factoryReset
+            });
+
+            assert.match(browser.html, /<h2>Step 5: /);
+            assert.doesNotMatch(browser.html, />Error</);
+            assert.equal(counter.mode, 'radpro');
+            assert.ok(counter.requests.some(request => request.startsWith('SET deviceTime ')));
+            assert.deepEqual(new Uint8Array(counter.loader),
+                new Uint8Array(readFileSync(new URL(`../src/loaders/loader-${env}.bin`, import.meta.url))));
+
+            // Keeps the manufacturer's bootloader
+            const end = 0x4000 + size;
+            assert.ok(counter.flash.slice(0, 0x4000).every(value => value === 0x55));
+            assert.deepEqual(counter.flash.slice(0x4000, end), custom);
+            assert.ok(counter.flash.slice(end).every(value => value === (factoryReset ? 0xff : 0x55)));
+        });
+    }
+}
+
+// The manufacturer's bootloader stays active without the start of the firmware
+for (const [command, count] of [[0x43, 2], [0x43, 20], [0x31, 1], [0x31, 80], [0x31, 143]]) {
+    test(`FNIRSI GC-01 unplugged at command 0x${command.toString(16)} number ${count}`, async () => {
+        const fail = (c, n) => (c === command && n === count) ? 'unplugged' : null;
+        const { browser, counter } = await runScenario(enabledPage, {
+            counter: { ...gc01, fail }, custom: getTestFirmware(gc01.hardware, 0xe000, 0x400, 0x4000)
+        });
+
+        assert.match(browser.html, />Error<.*recovery instructions/s);
+        assert.ok(counter.flash.slice(0x4000, 0x4008).every(value => value === 0xff));
+    });
+}
+
+test('FNIRSI GC-01 that does not reconnect', async () => {
+    const { browser, counter } = await runScenario(enabledPage, {
+        counter: { ...gc01, losesPermission: true }, custom: getTestFirmware(gc01.hardware, 0xe000, 0x400, 0x4000)
+    });
+
+    assert.match(browser.html, />Error</);
+    assert.ok(counter.flash.every(value => value === 0x55));
+});
+
 const messages = {
+    'FNIRSI GC-01 update': /web installer is not compatible with this device/,
+    'FNIRSI GC-01 too old': /starting with Rad Pro 4\.0\. .*devices\/FNIRSI%20GC-01\/install\.md/,
     'FS-5000 failed erase': /Failed to erase flash memory/,
     'FS-5000 stops answering': /Failed to write flash memory/,
     'FS2011 always writes wrong': /Failed to write flash memory/,

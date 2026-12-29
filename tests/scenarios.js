@@ -17,6 +17,11 @@ export const devices = {
 
 const fs2011 = { hardware: 'FS2011 (STM32F051C8)', flashSize: 0x10000, pageSize: 0x400, usesLoader: true, software: 'radpro', version: '4.0/de' };
 
+export const gc01 = {
+    hardware: 'FNIRSI GC-01 (APM32F103CB)', flashSize: 0x20000, pageSize: 0x400, usesLoader: true, usesUSB: true,
+    software: 'radpro', version: '4.0/de'
+};
+
 const radpro = { software: 'radpro', version: '3.1/de' };
 const gq = { software: 'gq', hardware: 'GMC-800', version: 'Re1.10', locked: true };
 const recovery = { software: 'bootloader' };
@@ -57,9 +62,9 @@ function change(firmware, offset) {
 const fs5000Firmware = getFirmware('bosean-fs5000');
 
 // Signs a firmware again, like sign.py
-function sign(firmware) {
+function sign(firmware, offset = 0) {
     const signed = Buffer.from(firmware);
-    const end = signed.readUInt32LE(0x20) - 0x08000000 - 4;
+    const end = signed.readUInt32LE(0x20) - 0x08000000 - offset - 4;
 
     let crc = 0xffffffffn;
     for (let i = 0; i < end; i += 4) {
@@ -81,15 +86,15 @@ const resize = (firmware, length, value) => Uint8Array.from({ length }, (_, i) =
 const notSigned = /not a signed Rad Pro firmware: it has no valid settings address and size at 0x20/;
 
 // Returns a firmware for a device that is not published yet
-export function getTestFirmware(hardware, size, pageSize) {
+export function getTestFirmware(hardware, size, pageSize, offset = 0) {
     const firmware = Buffer.from(Uint8Array.from({ length: size }, (_, i) => (i * 7 + (i >> 8)) & 0xff));
     firmware.write(`${hardware};Rad Pro 4.0/en`, 0x100);
-    firmware.writeUInt32LE(0x08000000 + size, 0x20);
+    firmware.writeUInt32LE(0x08000000 + offset + size, 0x20);
     firmware.writeUInt32LE(pageSize, 0x24);
     // Empty blocks, which are not written
     firmware.fill(0xff, 0x9000, size);
 
-    return sign(firmware);
+    return sign(firmware, offset);
 }
 
 const fs2011Firmware = getTestFirmware('FS2011 (STM32F051C8)', 0xa800, 0x400);
@@ -168,6 +173,8 @@ export const scenarios = {
     'FS2011 wrong writes, retried': { counter: { ...fs2011, fail: failAt(0x31, [4, 20, 41], 'wrong') }, custom: fs2011Firmware },
     'FS2011 always writes wrong': { counter: { ...fs2011, fail: (c, n) => c === 0x31 ? 'wrong' : null }, custom: fs2011Firmware },
     'FS2011 too old': { counter: { ...fs2011, version: '3.2/en' } },
+    'FNIRSI GC-01 update': { counter: gc01 },
+    'FNIRSI GC-01 too old': { counter: { ...gc01, version: '3.1.1/en' } },
     'FNIRSI GC-03': { counter: { ...radpro, hardware: 'FNIRSI GC-03' } },
     'Unknown Rad Pro device': { counter: { ...radpro, hardware: 'Acme 1' } },
     'GMC-800 update': { counter: { ...devices.gmc800, ...radpro } },

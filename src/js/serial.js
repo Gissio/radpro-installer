@@ -15,6 +15,39 @@ export async function requestPort() {
     port = await navigator.serial.requestPort({ filters });
 }
 
+// Waits until the port of the device comes back, after it restarts its USB. Must
+// be called before the restart.
+export function waitForPort(timeoutMs) {
+    const { usbVendorId, usbProductId } = port.getInfo();
+
+    return new Promise((resolve, reject) => {
+        const onConnect = async ({ target }) => {
+            const info = target.getInfo();
+            if (info.usbVendorId !== usbVendorId || info.usbProductId !== usbProductId) {
+                return;
+            }
+
+            end();
+
+            // The previous port is lost
+            await port.close().catch(() => { });
+            port = target;
+
+            resolve();
+        };
+        const end = () => {
+            clearTimeout(timer);
+            navigator.serial.removeEventListener('connect', onConnect);
+        };
+        const timer = setTimeout(() => {
+            end();
+            reject(new TimeoutError('The device did not reconnect.'));
+        }, timeoutMs);
+
+        navigator.serial.addEventListener('connect', onConnect);
+    });
+}
+
 export async function openPort(baudRate, parity) {
     if (port.readable || port.writable) {
         await port.close();

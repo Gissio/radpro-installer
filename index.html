@@ -334,6 +334,27 @@ option:checked {
       random: "Press Menu/OK"
     }
   };
+  var gc01 = {
+    folder: "FNIRSI GC-01",
+    disabled: true,
+    firstSupportedVersion: "4.0",
+    usesLoader: true,
+    usesUSB: true,
+    firmwareOffset: 16384,
+    flashPageSize: 1024,
+    keys: {
+      move: "Press Up / Down",
+      select: "Press Right",
+      back: "Press Left",
+      power: "Hold OK",
+      displayOff: "Press OK",
+      lock: "Hold Left + OK",
+      secondary: "Press Left",
+      reset: "Hold Left",
+      pulseSound: "Hold Right",
+      random: "Press Right"
+    }
+  };
   var installInfos = {
     "FS2011 (STM32F051C8)": { env: "fs2011-stm32f051c8", ...fs2011 },
     "FS2011 (GD32F150C8)": { env: "fs2011-gd32f150c8", ...fs2011 },
@@ -402,8 +423,8 @@ option:checked {
         random: "Short Hold Down"
       }
     },
-    "FNIRSI GC-01 (CH32F103C8)": {},
-    "FNIRSI GC-01 (APM32F103CB)": {},
+    "FNIRSI GC-01 (CH32F103C8)": { env: "fnirsi-gc01_ch32f103r8", flashSize: 65536, ...gc01 },
+    "FNIRSI GC-01 (APM32F103CB)": { env: "fnirsi-gc01_apm32f103rb", flashSize: 131072, ...gc01 },
     "FNIRSI GC-03": {},
     "GQ GMC-800": {
       env: "gq-gmc800",
@@ -532,6 +553,31 @@ option:checked {
   var receivedData = [];
   async function requestPort() {
     port = await navigator.serial.requestPort({ filters });
+  }
+  function waitForPort(timeoutMs) {
+    const { usbVendorId, usbProductId } = port.getInfo();
+    return new Promise((resolve, reject) => {
+      const onConnect = async ({ target }) => {
+        const info = target.getInfo();
+        if (info.usbVendorId !== usbVendorId || info.usbProductId !== usbProductId) {
+          return;
+        }
+        end();
+        await port.close().catch(() => {
+        });
+        port = target;
+        resolve();
+      };
+      const end = () => {
+        clearTimeout(timer);
+        navigator.serial.removeEventListener("connect", onConnect);
+      };
+      const timer = setTimeout(() => {
+        end();
+        reject(new TimeoutError("The device did not reconnect."));
+      }, timeoutMs);
+      navigator.serial.addEventListener("connect", onConnect);
+    });
   }
   async function openPort(baudRate, parity) {
     if (port.readable || port.writable) {
@@ -779,9 +825,9 @@ option:checked {
     }
     const view = new DataView(firmware.buffer);
     const isLargeEnough = firmware.length >= 40;
-    const size = isLargeEnough ? view.getUint32(32, true) - flashBase : 0;
-    const { flashSize, flashPageSize } = installInfos[hardware];
-    if (size <= 0 || size >= flashSize || size % flashPageSize || view.getUint32(36, true) !== flashPageSize) {
+    const { flashSize, flashPageSize, firmwareOffset = 0 } = installInfos[hardware];
+    const size = isLargeEnough ? view.getUint32(32, true) - flashBase - firmwareOffset : 0;
+    if (size <= 0 || firmwareOffset + size >= flashSize || size % flashPageSize || view.getUint32(36, true) !== flashPageSize) {
       throw new FirmwareError(`This file is not a signed Rad Pro firmware: it has no valid settings address and size at 0x20. If you built it yourself, sign it with ${signLink}.`);
     }
     if (firmware.length < size) {
@@ -808,12 +854,13 @@ option:checked {
     }
     throw new InvalidResponseError(message);
   }
-  async function eraseFirmware({ flashSize, flashPageSize, extendedErase }, firmware, factoryReset, onProgress) {
-    const pageNum = Math.ceil((factoryReset ? flashSize : firmware.length) / flashPageSize);
+  async function eraseFirmware({ flashSize, flashPageSize, firmwareOffset = 0, extendedErase }, firmware, factoryReset, onProgress) {
+    const firstPage = firmwareOffset / flashPageSize;
+    const pageNum = Math.ceil((factoryReset ? flashSize - firmwareOffset : firmware.length) / flashPageSize);
     for (let page = 0; page < pageNum; page++) {
       await retry(
         `eraseFirmware (page ${page})`,
-        () => erasePage(page, extendedErase),
+        () => erasePage(firstPage + page, extendedErase),
         "Failed to erase flash memory."
       );
       onProgress((page + 1) / pageNum);
@@ -833,18 +880,19 @@ option:checked {
       }
     }
   }
-  async function writeFirmware({ flashPageSize, extendedErase }, firmware, onProgress) {
+  async function writeFirmware({ flashPageSize, firmwareOffset = 0, extendedErase }, firmware, onProgress) {
+    const firstPage = firmwareOffset / flashPageSize;
     const pageNum = Math.ceil(firmware.length / flashPageSize);
     for (let page = pageNum - 1; page >= 0; page--) {
       const offset = page * flashPageSize;
-      const address = flashBase + offset;
+      const address = flashBase + firmwareOffset + offset;
       const data = new Uint8Array(flashPageSize).fill(255);
       data.set(firmware.subarray(offset, offset + flashPageSize));
       await retry(
         `writeFirmware (address 0x${address.toString(16)})`,
         async (attempt) => {
           if (attempt > 0) {
-            await erasePage(page, extendedErase);
+            await erasePage(firstPage + page, extendedErase);
           }
           await writePage(address, data);
         },
@@ -868,6 +916,12 @@ option:checked {
 
   // src/loaders/loader-bosean-fs1000.bin
   var loader_bosean_fs1000_default = __toBinary("AB4AINkAACBjAgAggCIDS9lpEUL80JhicEfARgA4AUAQtQYg//fy/xAg//fv/wAg//fs/wIg//fp/xEg//fm/yEg//fj/zEg//fg/0Mg//fd/3kg//fa/xC9ELUNIP/31f8AJAVL4FwBNP/3z/8OLPjReSD/98r/EL3ARkoEACAQtQQAeSAALADRWjj/977/IAAQvXC1CCAgJQtKC0wMTgxLJmDZaSlCAtBYasCycL3ZaQFCAtAZagFDGWIBOgAq79EBIEBC8ueQ0AMAADAAQKqqAAAAOAFA+LUjSiNLACSaYCMiIksjTzxwHGDaYCJKGmBcYJxg//fN/wUeBto7eAAr+NEBNB0s9dn+538oBNF5IP/3e/8AJO3n//e7//8jACZrQJhCFNEUThEtEdAH3BNOAC0N0BNOAi0K0AAmCOARTjEtBdARTkMtAtAQTiEt9NEwAEMemEHAsv/3kf8EHsnQsEfX58BGAAAAIADtAOAAOAFAXAQAIA0UAADbAQAgIQAAIFsAACB5AwAgyQIAIEUCACBwtRYABABFGP/3ev8AKAvbrEIE0TAaQ0JYQcCycL1GQCBw9rIBNO/nACD35we1ACIEIQGo//fk/wAjmEIB0AGbG7oYAA69c7X/9/D/+CMAJBsGwxgFACAAE0qaQmBBwLL/90T/oEIS0GtG3h3/IgEhMAD/98X/oEIE0DJ4C0lSGZFCZEEgAP/3Mf8AKAnRc70geP/38f4BNDJ4YxuaQvfS9ecsAPjnwEb//wEA//8BCBC1//e7//gjGwbAGENCWEHAsv/3E/8AKADQ/ucQvQVLmmkAKgXagCKZaRIGCkOaYXBH/ucAIAJAoCIHS9ICGWkRQvzRgCISBlphGGkDSxhAQ0JYQcCycEcAIAJA+oMAAARLBUqaYAVKmmAFShphWGFwR8BGACACQCMBZ0Wrie/N+4MAAPC1k7D/9+L+BgAAID8uBNjysnEcAqj/91n/ACMBJBoAPyEEQAAsDdEAJCAA//fE/hOw8L0UAAKoGFwBM4FCVEHksu/ns0L13QEiFUsAJRpwFuAUSxRKFU8aYAIiAqtbXdsAGkMQAAGS//e4/4Aie2lSAhNDe2H/953/ACgD0AE1rkLm2tHnAZj/96j/gCJ7aVICE0N7Yf/3jf8AKMTQ7udcBAAgADAAQKqqAAAAIAJA8LXDsP/3IP/4IxsGwhgiSwUAACCaQgPYBzAoQENCWEH/93L+ACgG0P/3eP4AKATaACD/92n+Q7DwvQckRhw0QPbRFkpDGZNC8tjCsjEAAqj/9+T+Lx0AKOrQpkIH2DIAAqkoAADwJvhDQlhB4ecBIP/3XP8CqxtZAqoBk6MYW2gBmTofEWA7YP/3PP8INwAoztAINOHnwEb//wEA//8BCHBHwEYDABIYk0IA0XBHGXABM/nnMLUAJKJCAdEAIAXgA11lHAxdo0IB0BgbML0sAPLnQm9zZWFuIEZTLTEwMDAAAAAA");
+
+  // src/loaders/loader-fnirsi-gc01_ch32f103r8.bin
+  var loader_fnirsi_gc01_ch32f103r8_default = __toBinary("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");
+
+  // src/loaders/loader-fnirsi-gc01_apm32f103rb.bin
+  var loader_fnirsi_gc01_apm32f103rb_default = __toBinary("AFAAIEk6ACBK9qohBkuCsAZKAZMBmwu5ArBwRxFgAZsBOwGT9ucAv6C7DQAAMABAcLUERhZGDUZRsQsfAisa2ALwBwMA64MDW2ujsZhHEuACI4D4YjCE+GMQhPhhEANokPhgIBtpCEaYRwhLKEZjYyNo22iYRwTrhQNbaSuxMkYpRiBGvehwQBhHcL1VNQAgOLUNRgNoBEbbaIh4mEdriAArFL8DIwIjhPhiMDi9OLUNRgRGA2gBIRtqBfB/AJhHI2gBIRtqRfCAAJhHACOE+GMwOL2DaBC1BEYbsUFtmEcAI6NgEL04tQRGlPhjMAhGAjsDKyTY3+gD8AICJCaU+GBQtPhcMKFtnUIovx1GI2gqRttpmEejbStEo2W0+FwwWxubsqT4XDBTuZT4YzACKwPQlPhgMKtCAtAEI4T4YzA4vQYj+ucAIyBGhPhjML3oOEC/5wUp+LUERhZGCdAGKQPQBClC0RFGrOAAI4D4YzCDYJT4YzBlbQErI9AG0wYrNdAxRiBGvej4QJDnI2i0+F4gm2kpRjBGmEcIKPHRBfEIA6Nl64ik+FwwlfkAIAAqKttLs7T4XiCaQuLTASOE+GMwE+AjaLT4XCCbaaFtMEaYR7T4XDCCsppC0tgU0BBGmxqk+Fwwo20YRKBl+L0AIiNoMEabaRFGmEcAIyBGhPhjML3o+EBl57T4XjAF8QgHpPhcMGNop2WzuSt4A/BjAwErAPCNgBzTAiuq0Wt4ASsA8IqAwPCMgAMrotEBISNoG2ooeZhHKuAE8QgCKUYgRphHACjh0AEoIdACKJHRBSOt52t4CSuM2AGiUvgj8AC/+TYAIIM1ACCDNQAggzUAIIM1ACD/NgAgyzYAIIM1ACCZNgAgGTcAIJT4YTArcpX5ADBG8IAAACta2uuItPhcIAFGmkIqv6T4XDADIwIjIEaE+GMwvej4QA3nQPL+M2qImkIG0SNoOEYba5hHpPhcAN3nI2kAKz/0TK8E8VwCBPFYAShGmEeu5wAjK4HP5yNoG2iYR8MHBNUpRiBG//fA/sXnFkujYMLn42iveAArP/QwrzlGIEaYRwEof/QqrwAvDL8DIwQjhPhhcIT4YjCu52t4ACvZ0BznI2gAIRtqeOcjaCh5W2qYRwAjKHJrcp7nACIjaBFG22mYR3jnkTQAIDi1BUYMRhmxASkQ0AAgDeADaIIgW2mYRytogSBbaZhHK2gBIFtpmEesYwEgOL0DaEAiG2kCISBGmEcraEAiG2kCIYEgmEcraAgiG2kDIYIgmEcBS6tj6OchOQAgC3gD8GMDISsY0YuIs7lKeCEqDdAiKgnQICoP0VH4CC8HSxpgioiagIp5mnEBIHBHA0uDZQcjoPhcMPfnACBwR8RCACBDiBgKAigR0AMoA9ABKBDRCUsG4NuyAisL2AdIAOuDAxtuGHgLYBCAASBwRwNLSyD45wAgcEcAv9RBACDmQQAgcEf4tQtMDE0mRgxP1PikIGKxAT0K0Er2qiM7YCNskrLbaSFGgSCYRwAo79sAI8b4pDD4vcxCACBBQg8AADAAQAVL0/ikEEocPyrD+KQgWFQA0dbncEcAv8xCACAItQYg//fu/xAg//fr/wAg//fo/wIg//fl/xEg//fi/yEg//ff/zEg//fc/0Mg//fZ/73oCEB5INTnOLUZIP/30f8AJAVNKF0BNP/3y/8aLPnReSC96DhAxOcAv0BCACAQtQRGACgUv3kgHyD/97r/IEYQvQUpELUM0QdMA2hAIptpBPGoAQEgmEcAI8T46ADE+OwwEL0Av8xCACAItU/wAHEAIxFKb/B9ABNgwvj0HE/w/zEOShFh0GATYdNg02GaAALxYEIBMwL1YUIIK8L4gBDC+IAR89FK9qoiBUsaYGK2BUsbaJhH/ucAvxDgAOAAEAJAADAAQARAAAgGS9po0gf81IAiGmHbaBPwFA8MvwEgACBwRwC/ACACQARLBUpaYALxiDJaYDQi2mAYYXBHACACQCMBZ0UDaAFJm2oYRzE0ACAt6fBBEE7/9yz/SvaqKDRGDk0PT8f4AIDW6ToymkIC2wxI//fn/9TpOiOTQgXbAT3w0U/w/zC96PCBWhzE+OwgHESU+KgA9ufMQgAgQEIPAAAwAEAMQwAgQEhBSoC1ACESGgDwp/s/Sz9MGmkAJUL0AAIaYRppPU8i9AACGmHaad/4EIEi9AAC2mE5St/4CJFTaCP0cCND9EAzU2DTaCP0gFPTYP/3uPwIIoT4oCAE8fACxOklIhgipPieIC1KLkviZC5KI2RiZC1KW2giZS1KASBiZZhHI2wBIJtomEf/94//Bh4K2pT4EDEAK/fRATUdLfTZ//cw/wVG8Od/LgTReSD/983+ACXp5//3ef+G8P8DmEIF0REuF9AE3N6xAi4J0AAlCOAxLhHQQy4R0CEu99EVTQDgFU0oHBi/ASD/9+3+ACjY0KhH3ec9RvTnRUby501G8OcOTe7nAL/MQgAg4EMAIAAQAkDMQgAggzwAIAAIAUBxNwAgkEIAIM03ACAROAAgUTgAIOE8ACDnOAAgrTgAIAk9ACC3OwAgcLUFRhRGRhj/9yz/ACgK27VCA9EjGlhCWEFwvURABfgBC+Sy8OcAIPfnLenwQ6Gw//cY/38oB0YP2MKyQRxoRv/33v8AIwDwAQGJuQAhCEb/95b+IbC96PCDACDy5x34AxABMxA5bymMvwAhASHs57tC9N0BIhZLACSD+BAh3/hYkEr2qigTTR7gyfgAgB34BGACIAb1ADa2Av/3z/5uYStpATRD8EADK2H/97f+WLkCIP/3w/5uYStpQ/BAAyth//es/gAowdCnQt7av+cAv8xCACAAIAJAADAAQAe1BCEAIg3rAQD/94v/CLEBmAC6A7Bd+AT7N7X/9/D/BUYA8XhAsPUAPyy/ACABIP/3OP6Isf8iASEN8QcA//dx/zixnfgHAApLKESYQoy/ACABIP/3Jv5QuQOwML1gXf/34v0BNJ34BzCjQvfS9OcAJPjn//8BCAi1//fB/wdLwxpYQlhB//cN/iix//et/f/3hvv/9yT+CL0AvwBAAAhwtcCw//es/wDxeEOj9YBDs/XgPwVGNr/AQwAgAPABAP/38P2gsf/3X/4CHg3bVhwW8AEECdESS1EZmUIF2NKyMUZoRv/3Hv94uQAg//fa/UCwcL0BIP/3M/49+AQwK1P/9x7+ACjw0AI0pkLy2DJGaUYoRgDwGvqw+oDwQAnl5///AQhwRwC/MLUSIQFwAyFBcBJNEkwqaADwF/hqaADwFPiqaADwEfgcIzT6A/EB8A8BCSnMvzcxMDECMAFwCQpBcAQ78dUSIDC9BCPRskxABElMQxIKATv40XBH6Pf/H8WdHIGTAQABACBwR95JgDCIgXBH3EgAiUAFQA1wR9tKASHLBWCx2EnQaRhD0GEQaRhDEGGYQxBhviAAAgiAcEfQaRhCA9CYQ9BhACDc53BHACDOStFpCQ4B0wgwIDBwRxC1AgeSDspLmxgwIhyIZAVkDwQsGNCAKAfTxkgAKQzRxUgBLAnQxUgH4BICxEgAKQPRxEgBLADQw0gZiApAA9BBQAAMAUAZgBC9uUkCB5IOiViJBIAoANMJAogPAThBHoBBcEdwtbJLuE4ABwPrkGMG6xBkHYg3IBDqFSA0KBXQMSgI0CAoFNAiKBLQJigQ0P8gQLIv4JXqFSDACQTSSPaPcAVAQDUdgB2ILQLtCwDSCDygiYUKrQKlgWhAJYkW60UFgkIA0wJGASoI0yyIDHAF0CQKTHACMQQ1Ajr02B2IaQVJDwQpBtABKQTQmEpVQAXqEkUdgHC9cLWNS5NOAAcD65BjBusQZB2IcyAA6hUQQygM0BIoCNACKAvQIigJ0GIoB9D/IECyI+DtQy0K7QkA0gg0ooAQRiWIFutFBQEqCdMMeALQTnhE6gYkLIAENQIxAjrz2B2IaQVJDwQpCNB8SgEpAdF8SpVDVUAF6hJFHYBwvRq1ECFP9ABzc0gEiCRCAtCjQgDTI0YIMAE59tGYGgDTICgavTC1ASPSGJpDBikJ0AAjAikG0AIjACkD0AQjASkA0AYjGwIHJARAI0OkAFtNK1MAKQHQgCgc019NFeuEBf/3zv860yiAACCogAYpAtBVSwEpBtFTS//3wv8u0yiBACCogU1NKFtYQBsMGEAoUwApIdETAD4qBNkfI9IYmkMTCT4zWwJMTRXrhAX/96j/FNMogauBR0gGKQHQASkF0f/3nv8K0yiAq4BBSDtNK1tDQAAMA0ArUwEgML0AIDC9AQeJDjVKPEtSGBPrgQNI9o9xEIiIQxCAACAYgJiAGIGYgXBHM7QrS5iIByICQIEKI9LBCjLSAQwH0oELGtJBCx7SAQsj0jO8cEeAJSNIAOuCAASIIwoC0wQhKkME4C0CBSFjBQDTBiGsQ0j2j3UsQASALOAHISAkJeABIQIkIuAZiAglqUMZgAMhECQb4BmICCUpQxmAAiEIJBTgByEPShVISPaPdRSIrEMUgAAkBICEgASBhIEEMhAwATnz1QAiGoIAIQQkJAKYiKBDmIA5vBhHAABAXABAABACQABcAEAQAL+PMAD/zyAA/48AEI+/QDDP/wAwj/8AYABAADCPvzAAv48AQI/PA0YCRJNCANFwRwP4ARv55zC1ACSiQgHRACAH4ANdATQNGRX4AVyrQvTQWBswvQAAEgEAAu8CAQiDBEBXAAEBAv4BCQJLAAIBAMD6CAsAAgICAAAJBAAAAQICAAAFJAAQAQUkAQABBCQCAAUkBgABBwWCAwgA/wkEAQACCgAAAAcFAQJAAAEHBYECQAABAAAAfkIAIG5CACBcQgAgRk5JUlNJIEdDLTAxIChBUE0zMkYxMDNDQikAABADUgBhAGQAIABQAHIAbwAAAA4DRwBpAHMAcwBpAG8AAAAEAwkEAAAAAAAAAAAAAAAAAAA5PgAgBz4AIPE9ACD1PQAg4T8AIJ1AACCtPgAgQT8AIEk+ACCTPgAgwUAAIP09ACCRPQAgAMIBAAAACAA=");
 
   // src/js/radpro.js
   var requestTimeout3 = 200;
@@ -929,9 +983,12 @@ option:checked {
     "FS2011 (GD32F150C8)": loader_fs2011_gd32f150c8_default,
     "FS2011 (GD32F103C8)": loader_fs2011_gd32f103c8_default,
     "Bosean FS-600": loader_bosean_fs600_default,
-    "Bosean FS-1000": loader_bosean_fs1000_default
+    "Bosean FS-1000": loader_bosean_fs1000_default,
+    "FNIRSI GC-01 (CH32F103C8)": loader_fnirsi_gc01_ch32f103r8_default,
+    "FNIRSI GC-01 (APM32F103CB)": loader_fnirsi_gc01_apm32f103rb_default
   };
   var readyTimeout = 3e3;
+  var reconnectTimeout = 1e4;
   var giveUpTime2 = 1500;
   function getBytes(value) {
     return [24, 16, 8, 0].map((shift) => value >>> shift & 255);
@@ -973,8 +1030,9 @@ option:checked {
     await startRadProBootloader();
     setCurrentOp("startLoader");
     while ((await receiveData(1, readyTimeout))[0] !== 121) ;
+    const isReady = installInfos[hardware].usesUSB ? waitForPort(reconnectTimeout) : null;
     await sendData([...getBytes(loader.length), ...getBytes(getChecksum(loader)), ...loader]);
-    await sleep(200);
+    await (isReady ?? sleep(200));
     if (await connectLoader() !== hardware) {
       throw new InvalidResponseError("Wrong loader.");
     }
@@ -1241,7 +1299,8 @@ Please try one of these compatible browsers:</p>
         pushError(`${message} Your device has not been changed. ${reloadHTML}`);
         return;
       }
-      firmware = firmware.subarray(0, installInfo.flashSize);
+      const { flashSize, firmwareOffset = 0, usesUSB } = installInfo;
+      firmware = firmware.subarray(0, flashSize - firmwareOffset);
       if (deviceInfo.software === Software.RadPro && installInfo.usesLoader) {
         await startLoader(deviceInfo.hardware);
       } else if (deviceInfo.software === Software.RadPro || deviceInfo.software === Software.GQ) {
@@ -1272,7 +1331,9 @@ Please try one of these compatible browsers:</p>
       if (deviceInfo.hardware.startsWith("GQ ")) {
         await resetGQDevice(false);
       } else {
-        await startApp(flashBase);
+        const isReady = usesUSB ? waitForPort(reconnectTimeout) : null;
+        await startApp(flashBase + firmwareOffset);
+        await isReady?.catch((error) => log(error.message));
       }
       pushHTML(`<p>Syncing date and time...</p>`);
       if (!await setDateAndTime()) {

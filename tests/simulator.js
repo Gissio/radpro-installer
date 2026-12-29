@@ -21,6 +21,7 @@ const xor = data => data.reduce((a, b) => a ^ b, 0);
 // * bootloader: false if START bootloader leads nowhere
 // * productId, flashSize, pageSize, extendedErase: bootloader properties
 // * usesLoader: whether START bootloader receives a loader
+// * usesUSB: whether its port disappears when it restarts
 // * resetLines: whether DTR and RTS select the bootloader and reset
 // * staysOff: whether it does not start after an installation
 // * bootRequests: number of requests it ignores after an installation
@@ -29,6 +30,7 @@ const xor = data => data.reduce((a, b) => a ^ b, 0);
 //   'lost' (loses the next byte), 'wrong' (writes a wrong value) or 'unplugged'
 export class Counter {
     constructor(options) {
+        this.onReconnect = () => { };
         Object.assign(this, { bootloader: true, serial: '0123456789abcdef01234567', fail: () => null }, options);
 
         this.flash = new Uint8Array(this.flashSize ?? 0).fill(0x55);
@@ -49,7 +51,15 @@ export class Counter {
 
     startApp() {
         this.reset(this.staysOff ? 'dead' : 'radpro');
+        this.reconnect();
         this.ignored = this.bootRequests ?? 0;
+    }
+
+    // Restarts its USB
+    reconnect() {
+        if (this.usesUSB) {
+            this.onReconnect();
+        }
     }
 
     setSignals(signals) {
@@ -182,6 +192,7 @@ export class Counter {
             this.startApp();
         } else {
             this.reset('loader');
+            this.reconnect();
         }
     }
 
@@ -379,7 +390,21 @@ class Port {
         this.trace = trace;
     }
 
+    getInfo() {
+        return { usbVendorId: 0x483, usbProductId: 0x5740 };
+    }
+
+    // The device was disconnected
+    lose() {
+        this.isLost = true;
+        this.controller?.error(new DOMException('The device has been lost.', 'NetworkError'));
+    }
+
     async open(options) {
+        if (this.isLost) {
+            throw new DOMException('Failed to open serial port.', 'NetworkError');
+        }
+
         if (this.readable) {
             throw new DOMException('The port is already open.', 'InvalidStateError');
         }
@@ -392,7 +417,7 @@ class Port {
                 this.trace.push('send ' + Buffer.from(data).toString('hex'));
 
                 const response = this.counter.receive(data, options);
-                if (response.length) {
+                if (response.length && !this.isLost) {
                     this.controller.enqueue(new Uint8Array(response));
                 }
             }
@@ -424,8 +449,15 @@ class Clock {
     stopped = false;
 
     setTimeout(callback, timeMs = 0) {
-        this.timers.push({ callback, time: this.now + timeMs });
+        const timer = { callback, time: this.now + timeMs };
+        this.timers.push(timer);
         this.timers.sort((a, b) => a.time - b.time);
+
+        return timer;
+    }
+
+    clearTimeout(timer) {
+        this.timers = this.timers.filter(value => value !== timer);
     }
 
     async runUntil(condition, limitMs) {
@@ -516,13 +548,35 @@ export class Browser {
         };
         const navigator = { language };
         if (serial) {
+            const connection = new Element('serial', this.trace, 'serial');
+            let port = null;
+            if (counter) {
+                counter.onReconnect = () => {
+                    // The last response arrives before the port disappears
+                    this.clock.setTimeout(() => port.lose(), 50);
+                    this.clock.setTimeout(() => {
+                        if (counter.losesPermission) {
+                            return;
+                        }
+                        port = new Port(counter, this.trace);
+                        connection.dispatch('connect', { target: port });
+                    }, 600);
+                };
+            }
+
             navigator.serial = {
+                addEventListener: (name, listener) => connection.addEventListener(name, listener),
+                removeEventListener: (name, listener) => {
+                    connection.listeners[name] = connection.listeners[name].filter(value => value !== listener);
+                },
                 requestPort: async () => {
                     if (counter === null) {
                         throw new DOMException('No port selected by the user.', 'NotFoundError');
                     }
 
-                    return new Port(counter, this.trace);
+                    port = new Port(counter, this.trace);
+
+                    return port;
                 }
             };
         }
@@ -535,6 +589,7 @@ export class Browser {
             location: { href: 'http://localhost/' + search, search },
             performance: { now: () => this.clock.now },
             setTimeout: (callback, timeMs) => this.clock.setTimeout(callback, timeMs),
+            clearTimeout: timer => this.clock.clearTimeout(timer),
             scrollTo() { },
             addEventListener: (name, listener) => this.window.addEventListener(name, listener),
             fetch: async url => this.fetch(new URL(url, 'http://localhost/'), download, analytics),

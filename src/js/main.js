@@ -3,9 +3,9 @@ import { detectBootloaderDevice, startApp, syncBootloader, unprotectReadout } fr
 import { Software, currentRadProVersion, installInfos, isGQGMC800V2 } from './devices.js';
 import { detectGQDevice, resetGQDevice, startGQBootloader } from './gq.js';
 import { checkFirmware, downloadFirmware, eraseFirmware, flashBase, writeFirmware } from './installer.js';
-import { detectLoaderDevice, startLoader } from './loaders.js';
+import { detectLoaderDevice, reconnectTimeout, startLoader } from './loaders.js';
 import { detectRadProDevice, startRadProBootloader, syncRadProDateAndTime } from './radpro.js';
-import { closePort, openPort, requestPort } from './serial.js';
+import { closePort, openPort, requestPort, waitForPort } from './serial.js';
 import { disableControls, getInstructionsHTML, getLanguagesHTML, initDropZone, pushError, pushHTML, pushProgress } from './ui.js';
 import { FirmwareError, log, sleep } from './utils.js';
 
@@ -277,8 +277,10 @@ async function step2() {
             return;
         }
 
+        const { flashSize, firmwareOffset = 0, usesUSB } = installInfo;
+
         // What follows the firmware may not fit
-        firmware = firmware.subarray(0, installInfo.flashSize);
+        firmware = firmware.subarray(0, flashSize - firmwareOffset);
 
         if (deviceInfo.software === Software.RadPro && installInfo.usesLoader) {
             await startLoader(deviceInfo.hardware);
@@ -312,7 +314,12 @@ async function step2() {
         if (deviceInfo.hardware.startsWith('GQ ')) {
             await resetGQDevice(false);
         } else {
-            await startApp(flashBase);
+            const isReady = usesUSB ? waitForPort(reconnectTimeout) : null;
+
+            await startApp(flashBase + firmwareOffset);
+
+            // The firmware is already installed
+            await isReady?.catch(error => log(error.message));
         }
 
         pushHTML(`<p>Syncing date and time...</p>`);

@@ -7,12 +7,14 @@ import fs2011_gd32f150c8 from '../loaders/loader-fs2011-gd32f150c8.bin';
 import fs2011_gd32f103c8 from '../loaders/loader-fs2011-gd32f103c8.bin';
 import bosean_fs600 from '../loaders/loader-bosean-fs600.bin';
 import bosean_fs1000 from '../loaders/loader-bosean-fs1000.bin';
+import fnirsi_gc01_ch32f103r8 from '../loaders/loader-fnirsi-gc01_ch32f103r8.bin';
+import fnirsi_gc01_apm32f103rb from '../loaders/loader-fnirsi-gc01_apm32f103rb.bin';
 
 import { setCurrentOp } from './analytics.js';
 import { getId, syncBootloader } from './bootloader.js';
 import { Software, getDefaultLanguageCode, installInfos } from './devices.js';
 import { startRadProBootloader } from './radpro.js';
-import { openPort, receiveData, sendData } from './serial.js';
+import { openPort, receiveData, sendData, waitForPort } from './serial.js';
 import { InvalidResponseError, TimeoutError, sleep } from './utils.js';
 
 const loaders = {
@@ -21,9 +23,12 @@ const loaders = {
     'FS2011 (GD32F103C8)': fs2011_gd32f103c8,
     'Bosean FS-600': bosean_fs600,
     'Bosean FS-1000': bosean_fs1000,
+    'FNIRSI GC-01 (CH32F103C8)': fnirsi_gc01_ch32f103r8,
+    'FNIRSI GC-01 (APM32F103CB)': fnirsi_gc01_apm32f103rb,
 };
 
 const readyTimeout = 3000;
+export const reconnectTimeout = 10000;
 // Time after which a loader gives up on an incomplete command
 const giveUpTime = 1500;
 
@@ -86,10 +91,13 @@ export async function startLoader(hardware) {
 
     while ((await receiveData(1, readyTimeout))[0] !== 0x79);
 
+    // USB devices restart their USB. Other devices need time for the serial
+    // adapter to send its buffer, before changing the parity.
+    const isReady = installInfos[hardware].usesUSB ? waitForPort(reconnectTimeout) : null;
+
     await sendData([...getBytes(loader.length), ...getBytes(getChecksum(loader)), ...loader]);
 
-    // Let the serial adapter send its buffer before changing the parity
-    await sleep(200);
+    await (isReady ?? sleep(200));
 
     if (await connectLoader() !== hardware) {
         throw new InvalidResponseError('Wrong loader.');
