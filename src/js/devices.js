@@ -133,9 +133,11 @@ export const installInfos = {
         selectTube: true,
         keys: {
             move: 'Press Up / Down',
-            select: 'Press OK or Short Hold Down',
+            select: 'Short Hold Down',
+            selectItem: 'Press OK',
             back: 'Short Hold Up',
             power: 'Long Hold OK',
+            displayOff: 'Press OK',
             lock: 'Long Hold Up + OK',
             view: 'Press Up',
             secondary: 'Press Down',
@@ -200,6 +202,7 @@ export const keyActions = {
     'Navigation': {
         move: 'Navigate menus',
         select: 'Select / open the app list',
+        selectItem: 'Select (in menus)',
         back: 'Go back',
     },
     'System': {
