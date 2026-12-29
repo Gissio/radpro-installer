@@ -2,172 +2,121 @@
 
 export const currentRadProVersion = '3.2';
 
-// Disabled devices can't be updated yet: their system bootloader can't use the
-// serial port.
+// Devices without env can't be updated with the web installer. Disabled devices
+// can't be updated yet: their system bootloader can't use the serial port.
+//
+// keys: how to start each action of keyActions
 export const installInfos = {
-    'FS2011 (STM32F051C8)': {
-    },
-    'FS2011 (GD32F150C8)': {
-    },
-    'FS2011 (GD32F103C8)': {
-    },
+    'FS2011 (STM32F051C8)': {},
+    'FS2011 (GD32F150C8)': {},
+    'FS2011 (GD32F103C8)': {},
     'Bosean FS-600': {
-        productId: 0x460,
-        bootloaderAddress: 0x1fff0000,
-        uniqueIdAddress: 0x1fff7590,
-        flashSize: 0x20000,
-        flashPageSize: 0x800,
-        extendedErase: true,
         env: 'bosean-fs600',
         disabled: true,
-        instructions: `<p>Here are the essential controls</p>
-
-<b>Navigation</b>
-<ul>
-<li><b>Press Up / Down:</b> Change measurement mode / navigate menus</li>
-<li><b>Press Right:</b> Select / open settings</li>
-<li><b>Press Back:</b> Go back</li>
-</ul>
-<b>System</b>
-<ul>
-<li><b>Hold OK:</b> Power on/off</li>
-<li><b>Hold Back + OK:</b> Toggle lock mode</li>
-</ul>
-<b>Measurement View</b>
-<ul>
-<li><b>Press Back:</b> Switch secondary display</li>
-<li><b>Hold Back:</b> Reset measurement / dismiss alerts</li>
-<li><b>Hold Right:</b> Voice play current measurement</li>
-<li><b>Press OK:</b> Toggle pulse sound</li>
-</ul>
-<b>Random generator</b>
-<ul>
-<li><b>Press Right:</b> Restart random generator</li>
-</ul>
-
-<p>After installation:</p>
-
-<ul>
-<li>Open <b>Settings &gt; Geiger tube &gt; Tube type</b>.</li>
-<li>Select the option matching your Geiger-Müller tube.</li>
-</ul>`,
-    },
-    'Bosean FS-1000': {
         productId: 0x460,
-        bootloaderAddress: 0x1fff0000,
         uniqueIdAddress: 0x1fff7590,
         flashSize: 0x20000,
         flashPageSize: 0x800,
         extendedErase: true,
+        selectTube: true,
+        keys: {
+            move: 'Press Up / Down',
+            select: 'Press Right',
+            back: 'Press Back',
+            power: 'Hold OK',
+            lock: 'Hold Back + OK',
+            secondary: 'Press Back',
+            reset: 'Hold Back',
+            play: 'Hold Right',
+            pulseSound: 'Press OK',
+            random: 'Press Right',
+        },
+    },
+    'Bosean FS-1000': {
         env: 'bosean-fs1000',
         disabled: true,
-        instructions: `<p>Use the following controls to operate your device:</p>
-
-<p><b>Navigation</b></p>
-<ul>
-<li><b>Press Mode / Set:</b> Change measurement mode / navigate menus</li>
-<li><b>Short Hold Set:</b> Select / open settings</li>
-<li><b>Short Hold Mode:</b> Go back</li>
-</ul>
-<p><b>System</b></p>
-<ul>
-<li><b>Long Hold Set:</b> Power on/off</li>
-<li><b>Long Hold Mode + Set:</b> Toggle lock mode</li>
-</ul>
-<p><b>Measurement View</b></p>
-<ul>
-<li><b>Press Mode:</b> Switch secondary display</li>
-<li><b>Long Hold Mode:</b> Reset measurement / dismiss alerts</li>
-</ul>
-<p><b>Random generator</b></p>
-<ul>
-<li><b>Short Hold Set:</b> Restart random generator</li>
-</ul>
-
-<p>After installation:</p>
-
-<ul>
-<li>Open <b>Settings &gt; Geiger tube &gt; Tube type</b>.</li>
-<li>Select the option matching your Geiger-Müller tube.</li>
-</ul>`,
+        productId: 0x460,
+        uniqueIdAddress: 0x1fff7590,
+        flashSize: 0x20000,
+        flashPageSize: 0x800,
+        extendedErase: true,
+        selectTube: true,
+        keys: {
+            move: 'Press Mode / Set',
+            select: 'Short Hold Set',
+            back: 'Short Hold Mode',
+            power: 'Long Hold Set',
+            lock: 'Long Hold Mode + Set',
+            secondary: 'Press Mode',
+            reset: 'Long Hold Mode',
+            random: 'Short Hold Set',
+        },
     },
     'Bosean FS-5000': {
+        env: 'bosean-fs5000',
         productId: 0x435,
-        bootloaderAddress: 0x1fff0000,
         uniqueIdAddress: 0x1fff7590,
         flashSize: 0x40000,
         flashPageSize: 0x800,
         extendedErase: true,
-        env: 'bosean-fs5000',
-        instructions: `<p>Here are the essential controls</p>
-
-<p><b>Navigation</b></p>
-<ul>
-<li><b>Press Up / Down:</b> Change measurement mode / navigate menus</li>
-<li><b>Short Hold Down:</b> Select / open settings</li>
-<li><b>Short Hold Up:</b> Go back</li>
-</ul>
-<p><b>System</b></p>
-<ul>
-<li><b>Long Hold OK:</b> Power on/off</li>
-<li><b>Long Hold Up + OK:</b> Toggle lock mode</li>
-</ul>
-<p><b>Measurement View</b></p>
-<ul>
-<li><b>Short Hold Up:</b> Switch secondary display</li>
-<li><b>Long Hold Up:</b> Reset measurement / dismiss alerts</li>
-<li><b>Long Hold Up + Down:</b> Toggle pulse sound</li>
-</ul>
-<p><b>Random generator</b></p>
-<ul>
-<li><b>Short Hold Down:</b> Restart random generator</li>
-</ul>
-
-<p>After installation:</p>
-
-<ul>
-<li>Open <b>Settings &gt; Geiger tube &gt; Tube type</b>.</li>
-<li>Select the option matching your Geiger-Müller tube.</li>
-</ul>`,
+        selectTube: true,
+        keys: {
+            move: 'Press Up / Down',
+            select: 'Short Hold Down',
+            back: 'Short Hold Up',
+            power: 'Long Hold OK',
+            lock: 'Long Hold Up + OK',
+            secondary: 'Short Hold Up',
+            reset: 'Long Hold Up',
+            pulseSound: 'Long Hold Up + Down',
+            random: 'Short Hold Down',
+        },
     },
-    'FNIRSI GC-01 (CH32F103C8)': {
-    },
-    'FNIRSI GC-01 (APM32F103CB)': {
-    },
-    'FNIRSI GC-03': {
-    },
+    'FNIRSI GC-01 (CH32F103C8)': {},
+    'FNIRSI GC-01 (APM32F103CB)': {},
+    'FNIRSI GC-03': {},
     'GQ GMC-800': {
+        env: 'gq-gmc800',
         productId: 0x414,
-        bootloaderAddress: 0x1ffff000,
         uniqueIdAddress: 0x1ffff7e8,
         flashSize: 0x40000,
         flashPageSize: 0x800,
         extendedErase: false,
-        env: 'gq-gmc800',
-        instructions: `<p>Use the following controls to operate your device:</p>
+        keys: {
+            move: 'Press Up / Down',
+            select: 'Press Power',
+            back: 'Press Back',
+            power: 'Hold Power',
+            lock: 'Hold Back + Power',
+            secondary: 'Press Back',
+            reset: 'Hold Back',
+            play: 'Hold Up',
+            pulseSound: 'Hold Down',
+            random: 'Press Power',
+        },
+    },
+    'GQ GMC-800V2': {},
+    'UNI-T UT334A': {},
+};
 
-<p><b>Navigation</b></p>
-<ul>
-<li><b>Press Up / Down:</b> Change measurement mode / navigate menus</li>
-<li><b>Press Power:</b> Select / open settings</li>
-<li><b>Press Back:</b> Go back</li>
-</ul>
-<p><b>System</b></p>
-<ul>
-<li><b>Hold Power:</b> Power on/off</li>
-<li><b>Hold Back + Power:</b> Toggle lock mode</li>
-</ul>
-<p><b>Measurement View</b></p>
-<ul>
-<li><b>Press Back:</b> Switch secondary display</li>
-<li><b>Hold Back:</b> Reset measurement / dismiss alerts</li>
-<li><b>Hold Up:</b> Voice play current measurement</li>
-<li><b>Hold Down:</b> Toggle pulse sound</li>
-</ul>
-<p><b>Random generator</b></p>
-<ul>
-<li><b>Press Power:</b> Restart random generator</li>
-</ul>`,
+export const keyActions = {
+    'Navigation': {
+        move: 'Change measurement mode / navigate menus',
+        select: 'Select / open settings',
+        back: 'Go back',
+    },
+    'System': {
+        power: 'Power on/off',
+        lock: 'Toggle lock mode',
+    },
+    'Measurement View': {
+        secondary: 'Switch secondary display',
+        reset: 'Reset measurement / dismiss alerts',
+        play: 'Voice play current measurement',
+        pulseSound: 'Toggle pulse sound',
+    },
+    'Random generator': {
+        random: 'Restart random generator',
     },
 };
 
@@ -203,7 +152,7 @@ export const languageNameFromCode = {
     'uk': 'Ukrainian',
     'vi': 'Vietnamese',
     'zh_CN': 'Chinese (simplified)',
-}
+};
 
 export const Software = {
     SystemBootloader: 'System bootloader',
@@ -212,38 +161,20 @@ export const Software = {
 };
 
 export function getDefaultLanguageCode() {
-    if (navigator.language !== null) {
-        let languageCode = navigator.language.slice(0, 2);
-        languageCode = languageCode.toLowerCase();
+    const languageCode = (navigator.language ?? '').slice(0, 2).toLowerCase();
 
-        if (languageCode === 'zh') {
-            languageCode = 'zh_CN';
-        }
-
-        if (!(languageCode in languageNameFromCode)) {
-            languageCode = 'en';
-        }
-
-        return languageCode;
-    } else {
-        return 'en';
+    if (languageCode === 'zh') {
+        return 'zh_CN';
     }
+
+    return (languageCode in languageNameFromCode) ? languageCode : 'en';
 }
 
 // The GMC-800V2 cannot be flashed through the serial port: it is installed
 // through its USB drive bootloader. Detect it from the Rad Pro device ID,
 // or from the stock firmware revision (Re2.00 or higher).
-export function isGQGMC800V2(deviceInfo) {
-    if (deviceInfo.hardware === 'GQ GMC-800V2') {
-        return true;
-    }
-
-    if ((deviceInfo.software === Software.GQ) &&
-        deviceInfo.hardware.startsWith('GQ GMC-800')) {
-        const revision = parseFloat(deviceInfo.version.replace(/^Re\s*/, ''));
-
-        return revision >= 2;
-    }
-
-    return false;
+export function isGQGMC800V2({ hardware, software, version }) {
+    return (hardware === 'GQ GMC-800V2') ||
+        ((software === Software.GQ) && hardware.startsWith('GQ GMC-800') &&
+            (parseFloat(version.slice(2)) >= 2));
 }

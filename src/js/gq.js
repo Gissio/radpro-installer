@@ -1,72 +1,53 @@
+// GQ devices
+
 import { setCurrentOp } from './analytics.js';
 import { Software, getDefaultLanguageCode } from './devices.js';
 import { receiveAvailableData, receiveData, sendText, setPortSignals } from './serial.js';
 import { getHexString, sleep } from './utils.js';
 
-// GQ devices
+const resetPulseTime = 50;
+const requestTimeout = 200;
 
-const gqResetPulseTime = 50;
-const gqCommandTimeout = 200;
-export const gqStartBootloaderTime = 500;
+// Resets the device through the serial port lines, starting either the
+// bootloader or the firmware. Has no effect on other devices.
+export async function resetGQDevice(startBootloader) {
+    await setPortSignals({ dataTerminalReady: !startBootloader });
 
-export async function setGQDeviceBootSystem() {
-    await setPortSignals({ dataTerminalReady: false });
-}
-
-export async function setGQDeviceBootApp() {
-    await setPortSignals({ dataTerminalReady: true });
-}
-
-export async function triggerGQDeviceReset() {
     await setPortSignals({ requestToSend: false });
-    await sleep(gqResetPulseTime);
+    await sleep(resetPulseTime);
     await setPortSignals({ requestToSend: true });
 }
 
 export async function detectGQDevice() {
-    setCurrentOp('detectGQDevice (GETVER)');
+    setCurrentOp('detectGQDevice');
 
-    let getVerData;
-    for (let i = 0; i < 2; i++) {
+    let response = [];
+    for (let i = 0; (i < 2) && !response.length; i++) {
         await sendText('<GETVER>>');
-        getVerData = await receiveAvailableData(gqCommandTimeout);
-
-        if (getVerData.length > 0) {
-            break;
-        }
+        response = await receiveAvailableData(requestTimeout);
     }
 
-    const getVer = new TextDecoder().decode(getVerData).trim();
-    const getVerTokens = getVer.split('Re');
-    if (getVerTokens.length !== 2) {
+    const [name, revision, ...rest] = String.fromCharCode(...response).trim().split('Re');
+    // RADP: Rad Pro
+    if ((revision === undefined) || rest.length || (revision === ' RADP')) {
         return null;
     }
-
-    const hardware = 'GQ ' + getVerTokens[0];
-    const version = 'Re' + getVerTokens[1];
-    if (version === 'Re RADP') {
-        return null;
-    }
-
-    const languageCode = getDefaultLanguageCode();
-
-    setCurrentOp('detectGQDevice (GETSERIAL)');
 
     await sendText('<GETSERIAL>>');
-    const serial = getHexString(await receiveData(7, gqCommandTimeout));
+    const id = getHexString(await receiveData(7, requestTimeout));
 
     return {
-        'hardware': hardware,
-        'software': Software.GQ,
-        'version': version,
-        'languageCode': languageCode,
-        'id': serial,
-        'readoutProtected': true,
+        hardware: 'GQ ' + name,
+        software: Software.GQ,
+        version: 'Re' + revision,
+        languageCode: getDefaultLanguageCode(),
+        id,
+        readoutProtected: true,
     };
 }
 
-export async function startGQDeviceBootloader() {
-    setCurrentOp('startGQDeviceBootloader');
+export async function startGQBootloader() {
+    setCurrentOp('startGQBootloader');
 
     await sendText('<BOOTLOADER1>>');
 }

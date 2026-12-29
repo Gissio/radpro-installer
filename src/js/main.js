@@ -1,12 +1,15 @@
 import { sendDetectAnalytics, sendInstallAnalytics, sendSuccessAnalytics, setCurrentOp } from './analytics.js';
-import { detectSystemBootloaderDevice, runSystemBootloaderApp, syncSystemBootloader, unprotectSystemBootloaderReadout } from './bootloader.js';
+import { detectBootloaderDevice, startApp, syncBootloader, unprotectReadout } from './bootloader.js';
 import { Software, currentRadProVersion, installInfos, isGQGMC800V2 } from './devices.js';
-import { detectGQDevice, gqStartBootloaderTime, setGQDeviceBootApp, setGQDeviceBootSystem, startGQDeviceBootloader, triggerGQDeviceReset } from './gq.js';
-import { downloadFirmware, eraseFirmwareMemory, flashFirmware } from './installer.js';
-import { detectRadProDevice, radProBootTime, radProStartBootloaderTime, startRadProDeviceBootloader, syncRadProDateAndTime } from './radpro.js';
+import { detectGQDevice, resetGQDevice, startGQBootloader } from './gq.js';
+import { checkFirmware, downloadFirmware, eraseFirmware, flashBase, writeFirmware } from './installer.js';
+import { detectRadProDevice, startRadProBootloader, syncRadProDateAndTime } from './radpro.js';
 import { closePort, openPort, requestPort } from './serial.js';
-import { disableButtonsAndSelects, getLanguageCodeHTML, initDropZone, pushError, pushHTML, updateIndicator } from './ui.js';
-import { sleep } from './utils.js';
+import { disableControls, getInstructionsHTML, getLanguagesHTML, initDropZone, pushError, pushException, pushHTML, pushProgress } from './ui.js';
+import { FirmwareError, log, sleep } from './utils.js';
+
+const startBootloaderTime = 500;
+const startAppTime = 1000;
 
 let deviceInfo = null;
 let customFirmware = null;
@@ -18,69 +21,74 @@ function onCustomFirmware(file) {
 
     sendInstallAnalytics(file.name, true);
 
-    updateFirmwareDiv();
+    updateOptions();
 }
 
-function updateFirmwareDiv() {
-    const step2InstructionsP = document.getElementById('step2InstructionsP');
-    const defaultFirmwareP = document.getElementById('defaultFirmwareP');
-    const customFirmwareP = document.getElementById('customFirmwareP');
-    const factoryResetP = document.getElementById('factoryResetP');
-    const factoryResetInput = document.getElementById('factoryResetInput');
+// Updates the options of step 2, if shown
+function updateOptions() {
+    const element = id => document.getElementById(id);
 
-    if ((defaultFirmwareP !== null)) {
-        if (customFirmware !== null) {
-            step2InstructionsP.innerText =
-                'Now, select your preferred options to install your custom firmware:';
-
-            defaultFirmwareP.style.display = 'none';
-            customFirmwareP.style.display = '';
-
-            document.getElementById('customFirmwareFileSpan').innerText = customFirmware.name;
-
-            factoryResetP.style.display = '';
-            factoryResetInput.checked = false;
-        } else {
-            let installationType;
-            if (deviceInfo.software === Software.RadPro) {
-                const currentVersionString = 'Rad Pro ' + currentRadProVersion;
-                if (deviceInfo.version === currentVersionString) {
-                    installationType = 'reinstall'
-                } else {
-                    installationType = 'update to'
-                }
-
-                factoryResetP.style.display = '';
-                factoryResetInput.checked = false;
-            } else {
-                installationType = 'install'
-
-                factoryResetP.style.display = 'none';
-                factoryResetInput.checked = true;
-            }
-            step2InstructionsP.innerText =
-                `Now, select your preferred options to ${installationType} Rad Pro ${currentRadProVersion}:`;
-
-            defaultFirmwareP.style.display = '';
-            customFirmwareP.style.display = 'none';
-        }
+    if (element('step2InstructionsP') === null) {
+        return;
     }
+
+    const isCustom = (customFirmware !== null);
+    const isRadPro = (deviceInfo.software === Software.RadPro);
+
+    let action = `install Rad Pro ${currentRadProVersion}`;
+    if (isCustom) {
+        action = 'install your custom firmware';
+
+        element('customFirmwareFileSpan').innerText = customFirmware.name;
+    } else if (isRadPro) {
+        const isCurrent = (deviceInfo.version === `Rad Pro ${currentRadProVersion}`);
+        action = `${isCurrent ? 'reinstall' : 'update to'} Rad Pro ${currentRadProVersion}`;
+    }
+    element('step2InstructionsP').innerText = `Now, select your preferred options to ${action}:`;
+
+    element('defaultFirmwareP').style.display = isCustom ? 'none' : '';
+    element('customFirmwareP').style.display = isCustom ? '' : 'none';
+
+    // The memory of other firmwares is always erased
+    const canKeepData = isCustom || isRadPro;
+    element('factoryResetP').style.display = canKeepData ? '' : 'none';
+    element('factoryResetInput').checked = !canKeepData;
 }
 
 // Port
 
-async function openSystemBootloaderPort() {
-    setCurrentOp('openSystemBootloaderPort');
+async function openBootloaderPort() {
+    setCurrentOp('openBootloaderPort');
 
-    let baudRate = document.getElementById('slowBaudRateInput').checked ? 19200 : 57600;
-    await openPort(baudRate, 8, 'even', 1);
+    await openPort(document.getElementById('slowBaudRateInput').checked ? 19200 : 57600, 'even');
 
-    await setGQDeviceBootSystem();
-    await triggerGQDeviceReset();
+    await resetGQDevice(true);
 }
 
 async function openAppPort() {
-    await openPort(115200, 8, 'none', 1);
+    await openPort(115200, 'none');
+}
+
+// Sets the date and time after an installation. Returns whether it worked: the
+// firmware is already installed, and may be off, or not be Rad Pro.
+async function setDateAndTime() {
+    for (let i = 0; i < 5; i++) {
+        await sleep(startAppTime);
+
+        try {
+            await openAppPort();
+
+            if (await detectRadProDevice() !== null) {
+                await syncRadProDateAndTime();
+
+                return true;
+            }
+        } catch (error) {
+            log(`setDateAndTime: ${error.message}`);
+        }
+    }
+
+    return false;
 }
 
 // Steps
@@ -126,14 +134,14 @@ async function step1() {
         return;
     }
 
-    disableButtonsAndSelects();
+    disableControls();
 
     try {
-        await openSystemBootloaderPort();
+        await openBootloaderPort();
 
         pushHTML(`<p>Detecting device...</p>`);
 
-        deviceInfo = await detectSystemBootloaderDevice();
+        deviceInfo = await detectBootloaderDevice();
         if (deviceInfo === null) {
             await openAppPort();
 
@@ -148,19 +156,15 @@ async function step1() {
 
         sendDetectAnalytics(deviceInfo);
 
-        if (deviceInfo.hardware.startsWith('FS2011'))
-            pushHTML(`<p>We have detected an <b>${deviceInfo.hardware}</b>, serial number <b>${deviceInfo.id}</b> running <b>${deviceInfo.version}</b>.</p>`)
-        else
-            pushHTML(`<p>We have detected a <b>${deviceInfo.hardware}</b>, serial number <b>${deviceInfo.id}</b> running <b>${deviceInfo.version}</b>.</p>`)
+        const article = deviceInfo.hardware.startsWith('FS2011') ? 'an' : 'a';
+        pushHTML(`<p>We have detected ${article} <b>${deviceInfo.hardware}</b>, serial number <b>${deviceInfo.id}</b> running <b>${deviceInfo.version}</b>.</p>`);
 
-        if (deviceInfo.hardware == 'GQ GMC-800DE') {
-            deviceInfo.hardware = "GQ GMC-800";
+        if (deviceInfo.hardware === 'GQ GMC-800DE') {
+            deviceInfo.hardware = 'GQ GMC-800';
         }
 
         if (isGQGMC800V2(deviceInfo)) {
             await closePort();
-
-            disableButtonsAndSelects();
 
             pushHTML(`<h2>Step 2: Installation</h2>
 
@@ -170,14 +174,14 @@ async function step1() {
         }
 
         if (!(deviceInfo.hardware in installInfos)) {
-            pushError(`<p>Unfortunately, Rad Pro is not compatible with this device.</p>`, false);
+            pushError(`Unfortunately, Rad Pro is not compatible with this device.`, false);
 
             return;
         }
 
         const installInfo = installInfos[deviceInfo.hardware];
         if (!('env' in installInfo) || installInfo.disabled) {
-            pushError(`<p>Unfortunately, the Rad Pro web installer is not compatible with this device. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.</p>`, false);
+            pushError(`Unfortunately, the Rad Pro web installer is not compatible with this device. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`, false);
 
             return;
         }
@@ -185,9 +189,8 @@ async function step1() {
         if (deviceInfo.hardware.startsWith('GQ ')) {
             pushHTML(`<p>To revert to the original firmware after installing Rad Pro, contact GQ Electronics at <a href="mailto:support@gqelectronicsllc.com">support@gqelectronicsllc.com</a>. Provide your device model and serial number, and request the latest firmware update.</p>`);
         } else if (deviceInfo.version.startsWith('Rad Pro ')) {
-            const version = deviceInfo.version.slice(8)
-            if (version <= "3.0.1") {
-                pushError(`<p>Unfortunately, the Rad Pro web installer is not compatible with devices running Rad Pro 3.0.1 or earlier. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.</p>`, false);
+            if (deviceInfo.version <= 'Rad Pro 3.0.1') {
+                pushError(`Unfortunately, the Rad Pro web installer is not compatible with devices running Rad Pro 3.0.1 or earlier. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`, false);
 
                 return;
             }
@@ -197,7 +200,7 @@ async function step1() {
 
 <p id="step2InstructionsP"></p>
 
-<p id="defaultFirmwareP"><span class="tableEntry">Language:</span>${getLanguageCodeHTML(deviceInfo.languageCode)}</p>
+<p id="defaultFirmwareP"><span class="tableEntry">Language:</span>${getLanguagesHTML(deviceInfo.languageCode)}</p>
 <p id="customFirmwareP"><span class="tableEntry">File:</span><span id="customFirmwareFileSpan"></span></p>
 <p id="factoryResetP"><span class="tableEntry">Factory reset:</span><input type="checkbox" id="factoryResetInput"/></p>
 
@@ -213,25 +216,27 @@ async function step1() {
 
         document.getElementById('step2Button').addEventListener('click', step2);
 
-        updateFirmwareDiv();
+        updateOptions();
     } catch (error) {
-        pushError(`The previous action was unsuccessful: <b>${error.message}</b></p><p>`);
+        pushException(error);
 
         throw error;
     }
 }
 
 async function step2() {
-    disableButtonsAndSelects();
+    disableControls();
 
     const installInfo = installInfos[deviceInfo.hardware];
 
     pushHTML(`<h2>Step 3: Flashing Firmware</h2>`);
 
     try {
+        const isCustom = (customFirmware !== null);
+
         let firmware;
-        if (customFirmware !== null) {
-            firmware = customFirmware;
+        if (isCustom) {
+            firmware = new Uint8Array(await customFirmware.arrayBuffer());
         } else {
             pushHTML(`<p>Downloading firmware...</p>`);
 
@@ -239,56 +244,61 @@ async function step2() {
                 document.getElementById('languageCode').value);
         }
 
+        try {
+            checkFirmware(firmware, deviceInfo.hardware);
+        } catch (error) {
+            if (!(error instanceof FirmwareError)) {
+                throw error;
+            }
+
+            pushError(isCustom ?
+                `${error.message} Your device has not been changed.` :
+                `The firmware was not downloaded correctly: its checksum is wrong. Your device has not been changed. Please reload this page to try again.`, false);
+
+            return;
+        }
+
+        // What follows the firmware may not fit
+        firmware = firmware.subarray(0, installInfo.flashSize);
+
         if (deviceInfo.software !== Software.SystemBootloader) {
             if (deviceInfo.software === Software.RadPro) {
-                await startRadProDeviceBootloader();
-                await openSystemBootloaderPort();
-                await sleep(radProStartBootloaderTime);
-                await syncSystemBootloader();
-            } else if (deviceInfo.software === Software.GQ) {
-                await startGQDeviceBootloader();
-                await openSystemBootloaderPort();
-                await sleep(gqStartBootloaderTime);
-                await syncSystemBootloader();
+                await startRadProBootloader();
+            } else {
+                await startGQBootloader();
             }
+
+            await openBootloaderPort();
+            await sleep(startBootloaderTime);
+            await syncBootloader();
         }
 
-        pushHTML(`<p>Erasing flash memory (<span id="eraseIndicator">0%</span>)...</p>`);
-
+        const onErased = pushProgress('Erasing flash memory');
         if (deviceInfo.readoutProtected) {
-            setCurrentOp('unprotectSystemBootloaderReadout');
-
-            await unprotectSystemBootloaderReadout();
-
-            updateIndicator('eraseIndicator', 1);
+            await unprotectReadout();
+            onErased(1);
         } else {
-            await eraseFirmwareMemory(installInfo, firmware,
-                document.getElementById('factoryResetInput').checked,
-                value => updateIndicator('eraseIndicator', value));
+            await eraseFirmware(installInfo, firmware,
+                document.getElementById('factoryResetInput').checked, onErased);
         }
 
-        pushHTML(`<p>Flashing firmware (<span id="flashIndicator">0%</span>)...</p>`);
-
-        await flashFirmware(firmware, value => updateIndicator('flashIndicator', value));
+        await writeFirmware(firmware, pushProgress('Flashing firmware'));
 
         pushHTML(`<p>Restarting device...</p>`);
 
         setCurrentOp('restartDevice');
 
         if (deviceInfo.hardware.startsWith('GQ ')) {
-            await setGQDeviceBootApp();
-            await triggerGQDeviceReset();
+            await resetGQDevice(false);
         } else {
-            await runSystemBootloaderApp(0x08000000);
+            await startApp(flashBase);
         }
 
         pushHTML(`<p>Syncing date and time...</p>`);
 
-        await sleep(radProBootTime);
-
-        await openAppPort();
-        await detectRadProDevice();
-        await syncRadProDateAndTime();
+        if (!await setDateAndTime()) {
+            pushHTML(`<p>The date and time could not be set. Make sure your device is on, and set them in <b>Settings &gt; Date and time</b>.</p>`);
+        }
 
         await closePort();
 
@@ -296,7 +306,7 @@ async function step2() {
 
         pushHTML(`<h2>Step 4: Configure Your Device</h2>
 
-${installInfo.instructions}
+${getInstructionsHTML(deviceInfo.hardware)}
 
 <h2>Step 5: Final Steps</h2>
 
@@ -312,7 +322,7 @@ ${installInfo.instructions}
 <li>👥 <b>Help us grow</b> — share Rad Pro on social networks, forums, or with fellow enthusiasts!</li>
 </ul>`);
     } catch (error) {
-        pushError(`The previous action was unsuccessful: <b>${error.message}</b></p><p>`);
+        pushException(error);
 
         throw error;
     }

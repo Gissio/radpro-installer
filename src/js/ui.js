@@ -1,127 +1,115 @@
-import { languageNameFromCode } from './devices.js';
-import { closePort } from './serial.js';
-
 // Page
 
-export function pushHTML(s) {
-    const container = document.getElementById('container');
-    container.insertAdjacentHTML('beforeend', s);
+import { installInfos, keyActions, languageNameFromCode } from './devices.js';
+import { closePort } from './serial.js';
 
-    window.scrollTo({
-        top: document.body.scrollHeight,
-        behavior: 'smooth'
-    });
+export function pushHTML(html) {
+    document.getElementById('container').insertAdjacentHTML('beforeend', html);
+
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 }
 
-export function pushError(message = null, recoverable = true) {
+export function pushError(message, recoverable = true) {
     closePort();
 
-    disableButtonsAndSelects();
+    disableControls();
 
-    pushHTML(`<h2>Error</h2>`);
+    pushHTML(`<h2>Error</h2>
 
-    if (message === null) {
-        message = 'The previous action was unsuccessful.'
-    }
+<p>${message}${recoverable ? ' Please reload this page to try again.' : ''}</p>`);
 
-    if (!recoverable) {
-        pushHTML(`<p>${message}</p>`);
-    } else {
-        pushHTML(`<p>${message} Please reload this page to try again.</p>
-
-        <p>If your device has become irresponsive, refer to the <a href="https://github.com/Gissio/radpro/blob/main/docs/recovery.md">recovery instructions</a>. If you plan to recover your device later, we recommend removing or disconnecting the battery.</p>`);
+    if (recoverable) {
+        pushHTML(`<p>If your device has become irresponsive, refer to the <a href="https://github.com/Gissio/radpro/blob/main/docs/recovery.md">recovery instructions</a>. If you plan to recover your device later, we recommend removing or disconnecting the battery.</p>`);
     }
 }
 
-export function disableButtonsAndSelects() {
-    for (let element of document.getElementsByTagName('button')) {
-        element.disabled = true;
-    }
+export function pushException(error) {
+    pushError(`The previous action was unsuccessful: <b>${error.message}</b></p><p>`);
+}
 
-    for (let element of document.getElementsByTagName('input')) {
-        element.disabled = true;
-    }
-
-    for (let element of document.getElementsByTagName('select')) {
+export function disableControls() {
+    for (const element of document.querySelectorAll('button, input, select')) {
         element.disabled = true;
     }
 }
 
-export function updateIndicator(indicator, value) {
-    document.getElementById(indicator).innerText = Math.floor(100 * value) + '%';
+// Shows a task, and returns a function which updates its progress (0 to 1)
+export function pushProgress(task) {
+    const id = `progress${document.querySelectorAll('span').length}`;
+    pushHTML(`<p>${task} (<span id="${id}">0%</span>)...</p>`);
+
+    return value => {
+        document.getElementById(id).innerText = Math.floor(100 * value) + '%';
+    };
 }
 
-// Languages
+export function getLanguagesHTML(selectedCode) {
+    const options = Object.entries(languageNameFromCode)
+        .sort(([, a], [, b]) => a.localeCompare(b))
+        .map(([code, name]) => `<option value="${code}"${(code === selectedCode) ? ' selected' : ''}>${name}</option>`);
 
-export function getLanguageCodeHTML(defaultLanguageCode) {
-    const sortedLanguageCodes = Object.entries(languageNameFromCode)
-        .sort((a, b) => a[1].localeCompare(b[1]))
-        .map(([code]) => code);
+    return `<select id="languageCode">${options.join('')}</select>`;
+}
 
-    let languageCodeHTML = '<select id="languageCode">';
-    sortedLanguageCodes.forEach(languageCode => {
-        let language = languageNameFromCode[languageCode];
-        let selected = (languageCode === defaultLanguageCode) ? ' selected' : '';
-        languageCodeHTML += `<option value="${languageCode}"${selected}>${language}</option>`;
+export function getInstructionsHTML(hardware) {
+    const { keys, selectTube } = installInfos[hardware];
+
+    const sections = Object.entries(keyActions).map(([title, actions]) => {
+        const items = Object.entries(actions)
+            .filter(([action]) => action in keys)
+            .map(([action, description]) => `<li><b>${keys[action]}:</b> ${description}</li>`);
+
+        return `<p><b>${title}</b></p>
+<ul>
+${items.join('\n')}
+</ul>`;
     });
-    languageCodeHTML += '</select>';
 
-    return languageCodeHTML;
+    const tube = selectTube ? `<p>After installation:</p>
+
+<ul>
+<li>Open <b>Settings &gt; Geiger tube &gt; Tube type</b>.</li>
+<li>Select the option matching your Geiger-Müller tube.</li>
+</ul>` : '';
+
+    return `<p>Use the following controls to operate your device:</p>
+
+${sections.join('\n')}
+
+${tube}`;
 }
 
-// Drop zone
-
-let dragCounter = 0;
-
-function showDropZone() {
-    const dropZone = document.getElementById('dropZone');
-    dropZone.style.visibility = '';
-    dropZone.style.opacity = 1;
-}
-
-function hideDropZone() {
-    const dropZone = document.getElementById('dropZone');
-    dropZone.style.visibility = 'hidden';
-    dropZone.style.opacity = 0;
-
-    dragCounter = 0;
-}
-
+// Calls onFile when a file is dropped on the page
 export function initDropZone(onFile) {
     const dropZone = document.getElementById('dropZone');
 
-    hideDropZone();
+    // Entering an element of the page comes before leaving the previous one
+    let dragCounter = 0;
 
-    window.addEventListener('dragenter', (event) => {
-        if (dragCounter == 0) {
-            showDropZone();
-        }
+    const setDragCounter = value => {
+        dragCounter = Math.max(value, 0);
+        dropZone.style.visibility = dragCounter ? '' : 'hidden';
+        dropZone.style.opacity = dragCounter ? 1 : 0;
+    };
 
-        dragCounter += 1;
+    setDragCounter(0);
+
+    window.addEventListener('dragenter', event => {
+        setDragCounter(dragCounter + 1);
 
         event.dataTransfer.dropEffect = 'copy';
         event.preventDefault();
     });
-    dropZone.addEventListener('dragover', (event) => {
-        event.preventDefault();
-    });
-    dropZone.addEventListener('drop', (event) => {
-        hideDropZone();
+    window.addEventListener('dragleave', () => setDragCounter(dragCounter - 1));
+    dropZone.addEventListener('dragover', event => event.preventDefault());
+    dropZone.addEventListener('drop', event => {
+        setDragCounter(0);
 
-        const files = event.dataTransfer.files;
-        if (files.length > 0 && files[0].size > 0) {
-            onFile(files[0]);
+        const [file] = event.dataTransfer.files;
+        if (file?.size) {
+            onFile(file);
         }
 
         event.preventDefault();
-    });
-    window.addEventListener('dragleave', (event) => {
-        if (dragCounter > 0) {
-            dragCounter -= 1;
-        }
-
-        if (dragCounter == 0) {
-            hideDropZone();
-        }
     });
 }

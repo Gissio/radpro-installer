@@ -1,5 +1,7 @@
 // Analytics
 
+const analyticsURL = 'https://stefanschmidtart.com/radpro/';
+
 // Operation in progress, for error reports
 let currentOp = '';
 
@@ -7,50 +9,26 @@ export function setCurrentOp(op) {
     currentOp = op;
 }
 
-const analyticsURL = 'https://stefanschmidtart.com/radpro/';
-
-window.addEventListener('error', (event) => {
-    const url = new URL(`${analyticsURL}error`);
-    url.searchParams.append('op', currentOp);
-    if (event.error) {
-        url.searchParams.append('message', event.error.message);
-        url.searchParams.append('stack', event.error.stack);
-    } else {
-        url.searchParams.append('message', event.message);
-        url.searchParams.append('lineno', event.lineno);
-        url.searchParams.append('colno', event.colno);
-    }
-    fetch(url).catch((reason) => { });
-});
-
-window.addEventListener('unhandledrejection', (event) => {
-    const url = new URL(`${analyticsURL}error`);
-    url.searchParams.append('op', currentOp);
-    url.searchParams.append('message', event.reason.message);
-    url.searchParams.append('stack', event.reason.stack);
-    fetch(url);
-});
-
-export function sendDetectAnalytics(deviceInfo) {
-    const url = new URL(`${analyticsURL}detect`);
-    url.searchParams.append('hardware', deviceInfo.hardware);
-    url.searchParams.append('software', deviceInfo.software);
-    url.searchParams.append('version', deviceInfo.version);
-    url.searchParams.append('languageCode', deviceInfo.languageCode);
-    url.searchParams.append('id', deviceInfo.id);
-    fetch(url);
+function sendAnalytics(name, params = {}) {
+    // Not handling a failed request would send another error report
+    fetch(`${analyticsURL}${name}?${new URLSearchParams(params)}`).catch(() => { });
 }
 
-export function sendInstallAnalytics(firmwareName, isCustom) {
-    const url = new URL(`${analyticsURL}install`);
-    if (isCustom) {
-        url.searchParams.append('custom', 1);
-    }
-    url.searchParams.append('firmware', firmwareName);
-    fetch(url);
+function sendErrorAnalytics({ message, stack = '' }) {
+    sendAnalytics('error', { op: currentOp, message, stack });
+}
+
+window.addEventListener('error', event => sendErrorAnalytics(event.error ?? event));
+window.addEventListener('unhandledrejection', event => sendErrorAnalytics(event.reason));
+
+export function sendDetectAnalytics({ hardware, software, version, languageCode, id }) {
+    sendAnalytics('detect', { hardware, software, version, languageCode, id });
+}
+
+export function sendInstallAnalytics(firmware, isCustom) {
+    sendAnalytics('install', isCustom ? { custom: 1, firmware } : { firmware });
 }
 
 export function sendSuccessAnalytics() {
-    const url = new URL(`${analyticsURL}success`);
-    fetch(url);
+    sendAnalytics('success');
 }

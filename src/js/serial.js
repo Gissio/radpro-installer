@@ -1,45 +1,34 @@
-import { Uint8ArrayCat, TimeoutError, getHexString, log, sleep } from './utils.js';
-
 // Serial port
 
+import { TimeoutError, getHexString, log, sleep } from './utils.js';
+
+const filters = [
+    { usbVendorId: 0x483 },  // CDC
+    { usbVendorId: 0x1a86 }, // WCH
+    { usbVendorId: 0x10c4 }, // CP210x
+];
+
 let port = null;
-let receivedData = new Uint8Array();
+let receivedData = [];
 
 export async function requestPort() {
-    const filters = [
-        { usbVendorId: 0x483 },  // Filter CDC USART interfaces
-        { usbVendorId: 0x1a86 }, // Filter WCH USART interfaces
-        { usbVendorId: 0x10c4 }, // Filter CP210x USART interfaces
-    ];
-
     port = await navigator.serial.requestPort({ filters });
 }
 
-function isPortOpen() {
-    return (port.readable !== null) || (port.writable !== null);
-}
-
-export async function openPort(baudRate, dataBits, parity, stopBits) {
-    if (isPortOpen()) {
-        await closePort();
+export async function openPort(baudRate, parity) {
+    if (port.readable || port.writable) {
+        await port.close();
 
         await sleep(10); // Fix CP210x issues
     }
 
-    await port.open({
-        baudRate,
-        dataBits,
-        parity,
-        stopBits
-    });
+    await port.open({ baudRate, dataBits: 8, parity, stopBits: 1 });
 }
 
 export async function closePort() {
-    if (!isPortOpen()) {
-        return;
+    if (port.readable || port.writable) {
+        await port.close();
     }
-
-    await port.close();
 }
 
 export async function setPortSignals(signals) {
@@ -49,86 +38,62 @@ export async function setPortSignals(signals) {
 export async function sendData(data) {
     log('sendData: ' + getHexString(data));
 
-    let writer = port.writable.getWriter();
-    await writer.write(data);
+    const writer = port.writable.getWriter();
+    await writer.write(Uint8Array.from(data));
     writer.releaseLock();
 }
 
-export async function receiveData(numBytes, timeoutMs) {
-    let reader = port.readable.getReader();
+export async function receiveData(count, timeoutMs) {
+    const reader = port.readable.getReader();
+
+    const receive = async () => {
+        while (receivedData.length < count) {
+            const { value, done } = await reader.read();
+            if (done) {
+                throw new DOMException('The connection closed unexpectedly.', 'NetworkError');
+            }
+
+            log('receiveData: ' + getHexString(value));
+
+            receivedData.push(...value);
+        }
+    };
+    const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new TimeoutError('Timeout while waiting for response.')), timeoutMs));
 
     try {
-        await Promise.race([
-            (async () => {
-                while (receivedData.length < numBytes) {
-                    const { value, done } = await reader.read();
-
-                    if (done) {
-                        throw new DOMException('The connection closed unexpectedly.', 'NetworkError');
-                    }
-
-                    log('receiveData: read: ' + getHexString(value));
-
-                    receivedData = Uint8ArrayCat(receivedData, value);
-                }
-            })(),
-            new Promise((resolve, reject) =>
-                setTimeout(() => reject(new TimeoutError('Timeout while waiting for response.')), timeoutMs))
-        ]);
+        await Promise.race([receive(), timeout]);
     } finally {
         reader.releaseLock();
     }
 
-    let data = receivedData.slice(0, numBytes);
-    receivedData = receivedData.slice(numBytes);
-
-    log('receiveData: ' + getHexString(data));
-
-    return data;
+    return receivedData.splice(0, count);
 }
 
+// Receives until the timeout
 export async function receiveAvailableData(timeoutMs) {
     try {
-        await receiveData(Number.MAX_SAFE_INTEGER, timeoutMs);
+        await receiveData(Infinity, timeoutMs);
     } catch (error) {
         if (!(error instanceof TimeoutError)) {
             throw error;
         }
-
-        let data = receivedData;
-        receivedData = new Uint8Array();
-
-        log('receiveAvailableData: ' + getHexString(data));
-
-        return data;
     }
+
+    return receivedData.splice(0);
 }
 
-export async function sendText(s) {
-    await sendData(new TextEncoder().encode(s));
-}
-
-export async function sendLine(s) {
-    await sendText(s + '\r\n');
+export async function sendText(text) {
+    await sendData(new TextEncoder().encode(text));
 }
 
 export async function receiveLine(timeoutMs) {
-    let lineData = new Uint8Array();
-    let crlf = [0xd, 0xa];
+    const endTime = performance.now() + timeoutMs;
 
-    let currTime = performance.now();
-    const endTime = currTime + timeoutMs;
-
-    while (true) {
-        const value = await receiveData(1, endTime - currTime);
-        lineData = Uint8ArrayCat(lineData, value);
-
-        for (let i = 0; i < lineData.length - 1; i++) {
-            if (lineData[i] === crlf[0] && lineData[i + 1] === crlf[1]) {
-                return new TextDecoder().decode(lineData.slice(0, i));
-            }
-        }
-
-        currTime = performance.now();
+    let line = '';
+    while (!line.endsWith('\r\n')) {
+        line += String.fromCharCode(...await receiveData(1, endTime - performance.now()));
     }
+
+    return line.slice(0, -2);
 }

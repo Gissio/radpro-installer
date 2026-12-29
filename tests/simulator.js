@@ -21,6 +21,8 @@ const xor = data => data.reduce((a, b) => a ^ b, 0);
 // * bootloader: false if START bootloader leads nowhere
 // * productId, flashSize, pageSize, extendedErase: bootloader properties
 // * resetLines: whether DTR and RTS select the bootloader and reset
+// * staysOff: whether it does not start after an installation
+// * bootRequests: number of requests it ignores after an installation
 // * locked: whether the flash memory is protected against reading
 // * fail(command, count): 'nack' or 'silent' to make a bootloader command fail
 export class Counter {
@@ -42,7 +44,8 @@ export class Counter {
     }
 
     startApp() {
-        this.reset(this.flash[0] === 0xff ? 'dead' : 'radpro');
+        this.reset(this.staysOff ? 'dead' : 'radpro');
+        this.ignored = this.bootRequests ?? 0;
     }
 
     setSignals(signals) {
@@ -87,6 +90,12 @@ export class Counter {
         }
 
         this.received = [];
+        if (this.ignored > 0) {
+            this.ignored--;
+
+            return '';
+        }
+
         const request = text.slice(0, -2).trim();
         this.requests.push(request);
 
@@ -403,7 +412,7 @@ export class Browser {
     window = new Element('window', this.trace, 'window');
 
     // download(path) returns the content of a firmware, or null
-    constructor(page, counter, { download = () => null, serial = true, language = 'en-US' } = {}) {
+    constructor(page, counter, { download = () => null, serial = true, language = 'en-US', analytics = true } = {}) {
         this.addElement('div', 'dropZone');
         this.addElement('div', 'container').insertAdjacentHTML = (position, html) => this.addHTML(html);
 
@@ -411,6 +420,7 @@ export class Browser {
             body: { scrollHeight: 0 },
             getElementById: id => this.elements[id] ?? null,
             getElementsByTagName: tag => this.all.filter(element => element.tag === tag),
+            querySelectorAll: tags => this.all.filter(element => tags.split(', ').includes(element.tag)),
         };
         const navigator = { language };
         if (serial) {
@@ -426,7 +436,7 @@ export class Browser {
         }
 
         this.context = vm.createContext({
-            Blob, Date: FixedDate, DOMException, TextDecoder, TextEncoder, URL, URLSearchParams, Uint8Array,
+            DataView, Date: FixedDate, DOMException, TextDecoder, TextEncoder, URL, URLSearchParams, Uint8Array,
             console: { log() { } },
             document,
             navigator,
@@ -435,7 +445,7 @@ export class Browser {
             setTimeout: (callback, timeMs) => this.clock.setTimeout(callback, timeMs),
             scrollTo() { },
             addEventListener: (name, listener) => this.window.addEventListener(name, listener),
-            fetch: async url => this.fetch(new URL(url), download),
+            fetch: async url => this.fetch(new URL(url, 'http://localhost/'), download, analytics),
         });
         this.context.window = this.context;
 
@@ -470,14 +480,18 @@ export class Browser {
         this.trace.push('html ' + text);
     }
 
-    async fetch(url, download) {
+    async fetch(url, download, analytics) {
         // Stacks depend on the names of the files
         url.searchParams.delete('stack');
         this.trace.push('fetch ' + url);
 
+        if (!analytics && url.hostname !== 'localhost') {
+            throw new TypeError('Failed to fetch');
+        }
+
         const content = (url.hostname === 'localhost') ? download(url.pathname.slice(1)) : '';
 
-        return { ok: content !== null, status: content !== null ? 200 : 404, blob: async () => new Blob([content]) };
+        return { ok: content !== null, status: content !== null ? 200 : 404, arrayBuffer: async () => Uint8Array.from(content).buffer };
     }
 
     drop(name, content) {

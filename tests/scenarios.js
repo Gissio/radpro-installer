@@ -4,8 +4,9 @@
 //
 // License: MIT
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
+import { currentRadProVersion } from '../src/js/devices.js';
 import { Browser, Counter } from './simulator.js';
 
 export const devices = {
@@ -20,8 +21,100 @@ const recovery = { software: 'bootloader' };
 
 const failAt = (command, counts, how = 'nack') => (c, n) => (c === command && counts.includes(n)) ? how : null;
 
-// Not a multiple of the page size, to test the last page
-export const firmware = Uint8Array.from({ length: 0xa300 }, (_, i) => (i * 7 + (i >> 8)) & 0xff);
+// Returns the published firmware of a device
+export function getFirmware(env, languageCode = 'en') {
+    const name = `radpro-${env}-${languageCode}-${currentRadProVersion}.bin`;
+
+    return new Uint8Array(readFileSync(new URL(`../firmware/${env}/${name}`, import.meta.url)));
+}
+
+// Returns a firmware as built, before signing it
+function getUnsigned(firmware) {
+    const unsigned = firmware.slice(0, firmware.subarray(0, -4).findLastIndex(value => value !== 0xff) + 1);
+    unsigned.fill(0, 0x20, 0x28);
+
+    return unsigned;
+}
+
+function replaceText(firmware, text, newText) {
+    const data = Buffer.from(firmware);
+    for (let i = data.indexOf(text); i >= 0; i = data.indexOf(text)) {
+        data.write(newText.padEnd(text.length), i);
+    }
+
+    return new Uint8Array(data);
+}
+
+function change(firmware, offset) {
+    const changed = firmware.slice();
+    changed[offset] ^= 1;
+
+    return changed;
+}
+
+const fs5000Firmware = getFirmware('bosean-fs5000');
+
+// Signs a firmware again, like sign.py
+function sign(firmware) {
+    const signed = Buffer.from(firmware);
+    const end = signed.readUInt32LE(0x20) - 0x08000000 - 4;
+
+    let crc = 0xffffffffn;
+    for (let i = 0; i < end; i += 4) {
+        crc ^= BigInt(signed.readUInt32LE(i));
+        for (let j = 0; j < 32; j++) {
+            crc <<= 1n;
+            if (crc >> 32n) {
+                crc ^= 0x104c11db7n;
+            }
+        }
+    }
+    signed.writeUInt32LE(Number(crc), end);
+
+    return new Uint8Array(signed);
+}
+
+const resize = (firmware, length, value) => Uint8Array.from({ length }, (_, i) => firmware[i] ?? value);
+
+const notSigned = /not a signed Rad Pro firmware: it has no valid settings address and size at 0x20/;
+
+export const customFirmwares = {
+    'signed': { file: fs5000Firmware },
+    'another language': { file: getFirmware('bosean-fs5000', 'ja') },
+    'changed and signed again': { file: sign(change(fs5000Firmware, 0x4000)) },
+    'with another name': { file: sign(replaceText(fs5000Firmware, 'Bosean FS-5000;Rad Pro ', 'My FS-5000;My Pro ')) },
+    'backup of the whole flash memory': { file: resize(fs5000Firmware, 0x40000, 0x55) },
+    'larger than the flash memory': { file: resize(fs5000Firmware, 0x40802, 0x55) },
+    'with something incomplete at the end': { file: resize(fs5000Firmware, fs5000Firmware.length + 3, 0x55) },
+
+    'for another device': {
+        file: getFirmware('gq-gmc800'),
+        error: /This firmware is for the <b>GQ GMC-800<\/b>, not for the <b>Bosean FS-5000<\/b>/
+    },
+    'for another device, unsigned': {
+        file: getUnsigned(getFirmware('bosean-fs600')),
+        error: /This firmware is for the <b>Bosean FS-600<\/b>/
+    },
+    'for another device, with another name': {
+        file: sign(replaceText(getFirmware('gq-gmc800'), ';Rad Pro ', ';My Pro ')),
+        error: /This firmware is for the <b>GQ GMC-800<\/b>/
+    },
+    'incomplete': {
+        file: fs5000Firmware.slice(0, 0x8000),
+        error: /incomplete: the file has 32768 bytes, but should have at least 53248\./
+    },
+    'without the last byte': { file: fs5000Firmware.slice(0, -1), error: /incomplete: the file has 53247 bytes/ },
+    'changed': { file: change(fs5000Firmware, 0x4000), error: /The checksum of this firmware is wrong/ },
+    'with another checksum': {
+        file: change(fs5000Firmware, fs5000Firmware.length - 1),
+        error: /The checksum of this firmware is wrong/
+    },
+    'unsigned': { file: getUnsigned(fs5000Firmware), error: notSigned },
+    'text': { file: new TextEncoder().encode(':020000040800F2\r\n'.repeat(1000)), error: notSigned },
+    'zip': { file: resize([0x50, 0x4b, 3, 4, 20, 0, 0, 0], 50000, 0x91), error: notSigned },
+    'empty memory': { file: resize([], 0x8000, 0xff), error: notSigned },
+    'very small': { file: new Uint8Array(4), error: notSigned },
+};
 
 export const scenarios = {
     'FS-5000 update': { counter: { ...devices.fs5000, ...radpro } },
@@ -31,13 +124,17 @@ export const scenarios = {
     'FS-5000 slow baud rate': { counter: { ...devices.fs5000, ...radpro }, slow: true },
     'FS-5000 recovery': { counter: { ...devices.fs5000, ...recovery } },
     'FS-5000 recovery, locked': { counter: { ...devices.fs5000, ...recovery, locked: true } },
-    'FS-5000 custom firmware': { counter: { ...devices.fs5000, ...radpro }, custom: true },
+    'FS-5000 custom firmware': { counter: { ...devices.fs5000, ...radpro }, custom: customFirmwares.signed.file },
     'FS-5000 failed erase and write, retried': {
         counter: { ...devices.fs5000, ...radpro, fail: (c, n) => failAt(0x44, [3, 4])(c, n) ?? failAt(0x31, [5, 6, 7])(c, n) }
     },
     'FS-5000 failed erase': { counter: { ...devices.fs5000, ...radpro, fail: (c, n) => failAt(0x44, [2, 3, 4, 5, 6, 7, 8, 9, 10])(c, n) } },
     'FS-5000 stops answering': { counter: { ...devices.fs5000, ...radpro, fail: (c, n) => (c === 0x31 && n > 9) ? 'silent' : null } },
     'FS-5000 too old': { counter: { ...devices.fs5000, ...radpro, version: '3.0.1' } },
+    'FS-5000 with the analytics blocked': { counter: { ...devices.fs5000, ...radpro }, analytics: false },
+    'FS-5000 damaged download': { counter: { ...devices.fs5000, ...radpro }, damaged: true },
+    'FS-5000 stays off after the update': { counter: { ...devices.fs5000, ...radpro, staysOff: true } },
+    'FS-5000 starts slowly after the update': { counter: { ...devices.fs5000, ...radpro, bootRequests: 3 } },
     'FS-5000 missing firmware': { counter: { ...devices.fs5000, ...radpro }, missing: true },
     'FS-600 update': { counter: { ...devices.fs600, ...radpro } },
     'FS2011': { counter: { ...radpro, hardware: 'FS2011 (STM32F051C8)' } },
@@ -53,10 +150,22 @@ export const scenarios = {
     'Browser without Web Serial': { counter: null, serial: false },
 };
 
-// Runs a scenario; returns the browser and the counter
-export async function runScenario(page, { counter: options, after, slow, factoryReset, custom, missing, serial, language, file = firmware }) {
+// Runs a scenario; returns the browser, the counter and the firmware
+export async function runScenario(page, { counter: options, after, slow, factoryReset, custom, missing, damaged, serial, language, analytics }) {
     const counter = options && new Counter(options);
-    const browser = new Browser(page, counter, { serial, language, download: path => (!missing && existsSync(new URL('../' + path, import.meta.url))) ? firmware : null });
+    let firmware = custom;
+
+    const download = path => {
+        const url = new URL('../' + path, import.meta.url);
+        if (missing || !existsSync(url)) {
+            return null;
+        }
+
+        firmware = new Uint8Array(readFileSync(url));
+
+        return damaged ? change(firmware, 0x4000) : firmware;
+    };
+    const browser = new Browser(page, counter, { serial, language, analytics, download });
 
     if (serial !== false) {
         browser.elements.slowBaudRateInput.checked = !!slow;
@@ -69,7 +178,7 @@ export async function runScenario(page, { counter: options, after, slow, factory
 
         if (browser.html.includes('Step 2: Configure')) {
             if (custom) {
-                browser.drop('custom.bin', file);
+                browser.drop('custom.bin', custom);
             }
             if (factoryReset) {
                 browser.elements.factoryResetInput.checked = true;
@@ -79,5 +188,5 @@ export async function runScenario(page, { counter: options, after, slow, factory
         }
     }
 
-    return { browser, counter };
+    return { browser, counter, firmware };
 }
