@@ -650,7 +650,7 @@ export class Browser {
 
     drop(name, content) {
         const file = new File([content], name);
-        this.elements.dropZone.dispatch('drop', { dataTransfer: { files: [file] } });
+        this.window.dispatch('drop', { dataTransfer: { files: [file] } });
     }
 
     // Clicks on the last button, and waits for the page to finish

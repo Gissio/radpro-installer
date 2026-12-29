@@ -75,27 +75,50 @@ test('FS-5000 stays off after the update', async () => {
     assert.doesNotMatch(browser.html, />Error</);
 });
 
-const runCustom = custom => runScenario(page,
-    { counter: { ...devices.fs5000, software: 'radpro', version: '3.2/en' }, custom });
+const runCustom = (custom, dropFirst) => runScenario(page,
+    { counter: { ...devices.fs5000, software: 'radpro', version: '3.2/en' }, custom, dropFirst });
 
 const isUnchanged = counter => counter.flash.every(value => value === 0x55) &&
     !counter.requests.includes('START bootloader');
 
 for (const [name, { file, error }] of Object.entries(customFirmwares)) {
-    test(`Custom firmware: ${name}`, async () => {
-        const { browser, counter } = await runCustom(file);
+    for (const dropFirst of [false, true]) test(`Custom firmware: ${name}, dropped ${dropFirst ? 'before' : 'after'} detecting the device`, async () => {
+        const { browser, counter } = await runCustom(file, dropFirst);
+        const { step1FirmwareSpan, customFirmwareErrorDiv } = browser.elements;
+
+        assert.equal(step1FirmwareSpan.text, 'custom.bin');
 
         if (!error) {
             assert.match(browser.html, /<h2>Step 5: /);
             assert.deepEqual(counter.flash.slice(0, file.length), file.slice(0, counter.flash.length));
         } else {
-            assert.match(browser.html, error);
-            assert.match(browser.html, /Your device has not been changed\. Please reload this page to try again\./);
-            assert.doesNotMatch(browser.html, /recovery instructions/);
+            assert.equal(customFirmwareErrorDiv.style.display, '');
+            assert.match(customFirmwareErrorDiv.innerHTML, error);
+            assert.doesNotMatch(browser.html, /Step 3: |recovery instructions/);
             assert.ok(isUnchanged(counter));
         }
     });
 }
+
+test('A wrong custom firmware can be replaced', async () => {
+    const { browser, counter } = await runCustom(customFirmwares['for another device'].file);
+    const { step2Button, customFirmwareErrorDiv } = browser.elements;
+    const { file } = customFirmwares.signed;
+
+    browser.drop('signed.bin', file);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(customFirmwareErrorDiv.style.display, 'none');
+    assert.ok(!step2Button.disabled);
+
+    // Too late for another file
+    const click = browser.click();
+    browser.drop('late.bin', customFirmwares['for another device'].file);
+    await click;
+
+    assert.match(browser.html, /Your custom firmware has been installed/);
+    assert.equal(browser.elements.customFirmwareSpan.text, 'signed.bin');
+    assert.deepEqual(counter.flash.slice(0, file.length), file);
+});
 
 test('A damaged download is not installed', async () => {
     const { browser, counter } = await run('FS-5000 damaged download');

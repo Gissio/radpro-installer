@@ -192,7 +192,7 @@ export const scenarios = {
 };
 
 // Runs a scenario; returns the browser, the counter and the firmware
-export async function runScenario(page, { counter: options, runningCounter, after, slow, factoryReset, custom, missing, damaged, serial, language, analytics }) {
+export async function runScenario(page, { counter: options, runningCounter, after, slow, factoryReset, custom, dropFirst, missing, damaged, serial, language, analytics }) {
     const counter = runningCounter ?? (options && new Counter(options));
     let firmware = custom;
 
@@ -209,6 +209,10 @@ export async function runScenario(page, { counter: options, runningCounter, afte
     const browser = new Browser(page, counter, { serial, language, analytics, download, search: slow ? '?slow' : '' });
 
     if (serial !== false) {
+        if (dropFirst) {
+            browser.drop('custom.bin', custom);
+        }
+
         await browser.click();
         if (after) {
             // Name used by Rad Pro
@@ -217,14 +221,18 @@ export async function runScenario(page, { counter: options, runningCounter, afte
         }
 
         if (browser.html.includes('Step 2: Configure')) {
-            if (custom) {
+            if (custom && !dropFirst) {
                 browser.drop('custom.bin', custom);
             }
+            // Checking the file takes a moment
+            await new Promise(resolve => setTimeout(resolve, 10));
             if (factoryReset) {
                 browser.elements.factoryResetInput.checked = true;
             }
 
-            await browser.click();
+            if (!browser.elements.step2Button.disabled) {
+                await browser.click();
+            }
         }
     }
 

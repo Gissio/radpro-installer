@@ -19,6 +19,7 @@ const isSlow = new URLSearchParams(window.location.search).has('slow');
 
 let deviceInfo = null;
 let customFirmware = null;
+let isInstalling = false;
 
 // Firmware selection
 
@@ -27,7 +28,48 @@ function onCustomFirmware(file) {
 
     sendInstallAnalytics(file.name, true);
 
+    showCustomFirmwareName('step1');
     updateOptions();
+}
+
+function showCustomFirmwareName(step) {
+    // Not shown if the browser is not supported
+    const nameP = document.getElementById(`${step}FirmwareP`);
+    if (nameP) {
+        nameP.style.display = customFirmware ? '' : 'none';
+        document.getElementById(`${step}FirmwareSpan`).innerText = customFirmware?.name ?? '';
+    }
+}
+
+// Only allows installing a custom firmware if it is right for the device
+async function checkCustomFirmware() {
+    const file = customFirmware;
+    const errorDiv = document.getElementById('customFirmwareErrorDiv');
+    const button = document.getElementById('step2Button');
+
+    errorDiv.style.display = 'none';
+    button.disabled = true;
+
+    let message = '';
+    try {
+        checkFirmware(new Uint8Array(await file.arrayBuffer()), deviceInfo.hardware);
+    } catch (error) {
+        message = error.message;
+    }
+
+    // Another file may have been dropped in the meantime
+    if (file !== customFirmware) {
+        return;
+    }
+
+    if (message) {
+        errorDiv.innerHTML = `<h2>Error</h2>
+
+<p>${message} Drag another file, or reload this page to install Rad Pro ${currentRadProVersion}.</p>`;
+        errorDiv.style.display = '';
+    } else {
+        button.disabled = false;
+    }
 }
 
 // Updates the options of step 2, if shown
@@ -45,8 +87,6 @@ function updateOptions() {
     let action = `install Rad Pro ${currentRadProVersion}`;
     if (isCustom) {
         action = 'install your custom firmware';
-
-        element('customFirmwareFileSpan').innerText = customFirmware.name;
     } else if (isRadPro) {
         const isCurrent = (deviceInfo.version === `Rad Pro ${currentRadProVersion}`);
         action = `${isCurrent ? 'reinstall' : 'update to'} Rad Pro ${currentRadProVersion}`;
@@ -54,12 +94,16 @@ function updateOptions() {
     element('step2InstructionsP').innerText = `Now, select your preferred options to ${action}:`;
 
     element('defaultFirmwareP').style.display = isCustom ? 'none' : '';
-    element('customFirmwareP').style.display = isCustom ? '' : 'none';
+    showCustomFirmwareName('custom');
 
     // The memory of other firmwares is always erased
     const canKeepData = isCustom || isRadPro;
     element('factoryResetP').style.display = canKeepData ? '' : 'none';
     element('factoryResetInput').checked = !canKeepData;
+
+    if (isCustom) {
+        checkCustomFirmware();
+    }
 }
 
 // Port
@@ -112,7 +156,7 @@ function pushFailure(message) {
 // Steps
 
 function start() {
-    initDropZone(onCustomFirmware);
+    initDropZone(onCustomFirmware, () => !isInstalling);
 
     pushHTML(`<h1><a href=".">Rad Pro Web Installer</a></h1>
 
@@ -138,7 +182,11 @@ Please try one of these compatible browsers:</p>
 
 <p>To begin, make sure your device is powered on and connected via USB, then click <b>Continue</b>. This step is safe and will not modify your device.</p>
 
+<p id="step1FirmwareP"><span class="tableEntry">File:</span><span id="step1FirmwareSpan"></span></p>
+
 <p><button type="button" id="step1Button">Continue</button></p>`);
+
+    showCustomFirmwareName('step1');
 
     document.getElementById('step1Button').addEventListener('click', step1);
 }
@@ -218,7 +266,8 @@ async function step1() {
 <p id="step2InstructionsP"></p>
 
 <p id="defaultFirmwareP"><span class="tableEntry">Language:</span>${getLanguagesHTML(deviceInfo.languageCode)}</p>
-<p id="customFirmwareP"><span class="tableEntry">File:</span><span id="customFirmwareFileSpan"></span></p>
+<p id="customFirmwareP"><span class="tableEntry">File:</span><span id="customFirmwareSpan"></span></p>
+<div id="customFirmwareErrorDiv" class="error" style="display: none"></div>
 <p id="factoryResetP"><span class="tableEntry">Factory reset:</span><input type="checkbox" id="factoryResetInput"/> Erases the settings and the data log</p>
 
 <p>To start the installation, click <b>Continue</b>. During the process:</p>
@@ -244,6 +293,8 @@ async function step1() {
 }
 
 async function step2() {
+    isInstalling = true;
+
     disableControls();
 
     const installInfo = installInfos[deviceInfo.hardware];

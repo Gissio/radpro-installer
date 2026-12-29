@@ -70,8 +70,8 @@ ${items.join('\n')}
 ${sections.join('\n')}`;
 }
 
-// Calls onFile when a file is dropped on the page
-export function initDropZone(onFile) {
+// Calls onFile when a file is dropped on the page, if isEnabled()
+export function initDropZone(onFile, isEnabled) {
     const dropZone = document.getElementById('dropZone');
 
     // Entering an element of the page comes before leaving the previous one
@@ -79,8 +79,9 @@ export function initDropZone(onFile) {
 
     const setDragCounter = value => {
         dragCounter = Math.max(value, 0);
-        dropZone.style.visibility = dragCounter ? '' : 'hidden';
-        dropZone.style.opacity = dragCounter ? 1 : 0;
+        const isVisible = dragCounter && isEnabled();
+        dropZone.style.visibility = isVisible ? '' : 'hidden';
+        dropZone.style.opacity = isVisible ? 1 : 0;
     };
 
     setDragCounter(0);
@@ -88,16 +89,19 @@ export function initDropZone(onFile) {
     window.addEventListener('dragenter', event => {
         setDragCounter(dragCounter + 1);
 
-        event.dataTransfer.dropEffect = 'copy';
         event.preventDefault();
     });
     window.addEventListener('dragleave', () => setDragCounter(dragCounter - 1));
-    dropZone.addEventListener('dragover', event => event.preventDefault());
-    dropZone.addEventListener('drop', event => {
+    // On the whole page: otherwise, the browser opens the file
+    window.addEventListener('dragover', event => {
+        event.dataTransfer.dropEffect = isEnabled() ? 'copy' : 'none';
+        event.preventDefault();
+    });
+    window.addEventListener('drop', event => {
         setDragCounter(0);
 
         const [file] = event.dataTransfer.files;
-        if (file?.size) {
+        if (file?.size && isEnabled()) {
             onFile(file);
         }
 
