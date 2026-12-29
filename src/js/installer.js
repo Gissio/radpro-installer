@@ -1,9 +1,9 @@
 // Firmware download, check and installation
 
 import { sendInstallAnalytics, setCurrentOp } from './analytics.js';
-import { erasePage, writeMemory } from './bootloader.js';
+import { erasePage, readMemory, writeMemory } from './bootloader.js';
 import { currentRadProVersion, installInfos } from './devices.js';
-import { FirmwareError, InvalidResponseError } from './utils.js';
+import { FirmwareError, InvalidResponseError, TimeoutError, sleep } from './utils.js';
 
 export async function downloadFirmware(env, languageCode) {
     setCurrentOp('downloadFirmware');
@@ -72,15 +72,21 @@ export function checkFirmware(firmware, hardware) {
 
 // Installation
 
-// Tries a bootloader action up to four times, unless the device stops answering
+const blockSize = 0x100;
+// Time after which a loader gives up on an incomplete command
+const giveUpTime = 1500;
+
+// Tries an action up to four times
 async function retry(op, action, message) {
     for (let attempt = 0; attempt < 4; attempt++) {
         setCurrentOp(`${op}, attempt ${attempt}`);
 
         try {
-            return await action();
+            return await action(attempt);
         } catch (error) {
-            if (!(error instanceof InvalidResponseError)) {
+            if (error instanceof TimeoutError) {
+                await sleep(giveUpTime);
+            } else if (!(error instanceof InvalidResponseError)) {
                 throw error;
             }
         }
@@ -101,24 +107,45 @@ export async function eraseFirmware({ flashSize, flashPageSize, extendedErase },
     }
 }
 
+// Writes an erased page, and reads it back
+async function writePage(address, data) {
+    for (let offset = data.length - blockSize; offset >= 0; offset -= blockSize) {
+        const block = data.subarray(offset, offset + blockSize);
+        if (block.some(value => value !== 0xff)) {
+            await writeMemory(address + offset, block);
+        }
+    }
+
+    for (let offset = 0; offset < data.length; offset += blockSize) {
+        const block = await readMemory(address + offset, blockSize);
+        if (block.some((value, i) => value !== data[offset + i])) {
+            throw new InvalidResponseError('Wrong flash memory.');
+        }
+    }
+}
+
 // Writes backwards: until the end, the first block is empty and the firmware
 // can't start
-export async function writeFirmware(firmware, onProgress) {
-    const blockSize = 0x100;
-    const blockNum = Math.ceil(firmware.length / blockSize);
+export async function writeFirmware({ flashPageSize, extendedErase }, firmware, onProgress) {
+    const pageNum = Math.ceil(firmware.length / flashPageSize);
 
-    for (let block = blockNum - 1; block >= 0; block--) {
-        const offset = block * blockSize;
+    for (let page = pageNum - 1; page >= 0; page--) {
+        const offset = page * flashPageSize;
         const address = flashBase + offset;
 
-        // Some devices can't write incomplete words
-        const data = new Uint8Array(blockSize).fill(0xff);
-        data.set(firmware.subarray(offset, offset + blockSize));
+        const data = new Uint8Array(flashPageSize).fill(0xff);
+        data.set(firmware.subarray(offset, offset + flashPageSize));
 
         await retry(`writeFirmware (address 0x${address.toString(16)})`,
-            () => writeMemory(address, data),
+            async attempt => {
+                if (attempt > 0) {
+                    await erasePage(page, extendedErase);
+                }
+
+                await writePage(address, data);
+            },
             'Failed to write flash memory.');
 
-        onProgress((blockNum - block) / blockNum);
+        onProgress((pageNum - page) / pageNum);
     }
 }

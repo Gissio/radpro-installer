@@ -3,6 +3,7 @@ import { detectBootloaderDevice, startApp, syncBootloader, unprotectReadout } fr
 import { Software, currentRadProVersion, installInfos, isGQGMC800V2 } from './devices.js';
 import { detectGQDevice, resetGQDevice, startGQBootloader } from './gq.js';
 import { checkFirmware, downloadFirmware, eraseFirmware, flashBase, writeFirmware } from './installer.js';
+import { detectLoaderDevice, startLoader } from './loaders.js';
 import { detectRadProDevice, startRadProBootloader, syncRadProDateAndTime } from './radpro.js';
 import { closePort, openPort, requestPort } from './serial.js';
 import { disableControls, getInstructionsHTML, getLanguagesHTML, initDropZone, pushError, pushException, pushHTML, pushProgress } from './ui.js';
@@ -33,7 +34,8 @@ function updateOptions() {
     }
 
     const isCustom = (customFirmware !== null);
-    const isRadPro = (deviceInfo.software === Software.RadPro);
+    // Loaders are only started by Rad Pro
+    const isRadPro = [Software.RadPro, Software.Loader].includes(deviceInfo.software);
 
     let action = `install Rad Pro ${currentRadProVersion}`;
     if (isCustom) {
@@ -145,7 +147,7 @@ async function step1() {
         if (deviceInfo === null) {
             await openAppPort();
 
-            deviceInfo = await detectRadProDevice() ?? await detectGQDevice();
+            deviceInfo = await detectRadProDevice() ?? await detectGQDevice() ?? await detectLoaderDevice();
         }
 
         if (deviceInfo === null) {
@@ -188,9 +190,10 @@ async function step1() {
 
         if (deviceInfo.hardware.startsWith('GQ ')) {
             pushHTML(`<p>To revert to the original firmware after installing Rad Pro, contact GQ Electronics at <a href="mailto:support@gqelectronicsllc.com">support@gqelectronicsllc.com</a>. Provide your device model and serial number, and request the latest firmware update.</p>`);
-        } else if (deviceInfo.version.startsWith('Rad Pro ')) {
-            if (deviceInfo.version <= 'Rad Pro 3.0.1') {
-                pushError(`Unfortunately, the Rad Pro web installer is not compatible with devices running Rad Pro 3.0.1 or earlier. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`, false);
+        } else if (deviceInfo.software === Software.RadPro) {
+            const { lastUnsupportedVersion } = installInfo;
+            if (deviceInfo.version <= `Rad Pro ${lastUnsupportedVersion}`) {
+                pushError(`Unfortunately, the Rad Pro web installer is not compatible with devices running Rad Pro ${lastUnsupportedVersion} or earlier. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`, false);
 
                 return;
             }
@@ -261,7 +264,9 @@ async function step2() {
         // What follows the firmware may not fit
         firmware = firmware.subarray(0, installInfo.flashSize);
 
-        if (deviceInfo.software !== Software.SystemBootloader) {
+        if (deviceInfo.software === Software.RadPro && installInfo.usesLoader) {
+            await startLoader(deviceInfo.hardware);
+        } else if ((deviceInfo.software === Software.RadPro) || (deviceInfo.software === Software.GQ)) {
             if (deviceInfo.software === Software.RadPro) {
                 await startRadProBootloader();
             } else {
@@ -282,7 +287,7 @@ async function step2() {
                 document.getElementById('factoryResetInput').checked, onErased);
         }
 
-        await writeFirmware(firmware, pushProgress('Flashing firmware'));
+        await writeFirmware(installInfo, firmware, pushProgress('Flashing firmware'));
 
         pushHTML(`<p>Restarting device...</p>`);
 

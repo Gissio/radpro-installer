@@ -15,6 +15,8 @@ export const devices = {
     gmc800: { hardware: 'GQ GMC-800', productId: 0x414, flashSize: 0x40000, pageSize: 0x800, extendedErase: false, resetLines: true },
 };
 
+const fs2011 = { hardware: 'FS2011 (STM32F051C8)', flashSize: 0x10000, pageSize: 0x400, usesLoader: true, software: 'radpro', version: '4.0/de' };
+
 const radpro = { software: 'radpro', version: '3.1/de' };
 const gq = { software: 'gq', hardware: 'GMC-800', version: 'Re1.10', locked: true };
 const recovery = { software: 'bootloader' };
@@ -78,6 +80,20 @@ const resize = (firmware, length, value) => Uint8Array.from({ length }, (_, i) =
 
 const notSigned = /not a signed Rad Pro firmware: it has no valid settings address and size at 0x20/;
 
+// Returns a firmware for a device that is not published yet
+export function getTestFirmware(hardware, size, pageSize) {
+    const firmware = Buffer.from(Uint8Array.from({ length: size }, (_, i) => (i * 7 + (i >> 8)) & 0xff));
+    firmware.write(`${hardware};Rad Pro 4.0/en`, 0x100);
+    firmware.writeUInt32LE(0x08000000 + size, 0x20);
+    firmware.writeUInt32LE(pageSize, 0x24);
+    // Empty blocks, which are not written
+    firmware.fill(0xff, 0x9000, size);
+
+    return sign(firmware);
+}
+
+const fs2011Firmware = getTestFirmware('FS2011 (STM32F051C8)', 0xa800, 0x400);
+
 export const customFirmwares = {
     'signed': { file: fs5000Firmware },
     'another language': { file: getFirmware('bosean-fs5000', 'ja') },
@@ -128,6 +144,7 @@ export const scenarios = {
     'FS-5000 failed erase and write, retried': {
         counter: { ...devices.fs5000, ...radpro, fail: (c, n) => failAt(0x44, [3, 4])(c, n) ?? failAt(0x31, [5, 6, 7])(c, n) }
     },
+    'FS-5000 wrong writes, retried': { counter: { ...devices.fs5000, ...radpro, fail: failAt(0x31, [5, 100], 'wrong') } },
     'FS-5000 failed erase': { counter: { ...devices.fs5000, ...radpro, fail: (c, n) => failAt(0x44, [2, 3, 4, 5, 6, 7, 8, 9, 10])(c, n) } },
     'FS-5000 stops answering': { counter: { ...devices.fs5000, ...radpro, fail: (c, n) => (c === 0x31 && n > 9) ? 'silent' : null } },
     'FS-5000 too old': { counter: { ...devices.fs5000, ...radpro, version: '3.0.1' } },
@@ -137,7 +154,18 @@ export const scenarios = {
     'FS-5000 starts slowly after the update': { counter: { ...devices.fs5000, ...radpro, bootRequests: 3 } },
     'FS-5000 missing firmware': { counter: { ...devices.fs5000, ...radpro }, missing: true },
     'FS-600 update': { counter: { ...devices.fs600, ...radpro } },
-    'FS2011': { counter: { ...radpro, hardware: 'FS2011 (STM32F051C8)' } },
+    'FS2011 update': { counter: fs2011, custom: fs2011Firmware },
+    'FS2011 factory reset': { counter: fs2011, custom: fs2011Firmware, factoryReset: true },
+    'FS2011 rejected and lost data, retried': {
+        counter: {
+            ...fs2011, fail: (c, n) => failAt(0x43, [3])(c, n) ?? failAt(0x31, [5])(c, n) ??
+                failAt(0x31, [9], 'lost')(c, n) ?? failAt(0x43, [12], 'lost')(c, n) ?? failAt(0x11, [7], 'lost')(c, n)
+        }, custom: fs2011Firmware
+    },
+    'FS2011 wrong writes, retried': { counter: { ...fs2011, fail: failAt(0x31, [4, 20, 41], 'wrong') }, custom: fs2011Firmware },
+    'FS2011 always writes wrong': { counter: { ...fs2011, fail: (c, n) => c === 0x31 ? 'wrong' : null }, custom: fs2011Firmware },
+    'FS2011 too old': { counter: { ...fs2011, version: '3.2/en' } },
+    'FNIRSI GC-03': { counter: { ...radpro, hardware: 'FNIRSI GC-03' } },
     'Unknown Rad Pro device': { counter: { ...radpro, hardware: 'Acme 1' } },
     'GMC-800 update': { counter: { ...devices.gmc800, ...radpro } },
     'GMC-800 installation': { counter: { ...devices.gmc800, ...gq, hardware: 'GMC-800' }, after: devices.gmc800.hardware },
@@ -151,8 +179,8 @@ export const scenarios = {
 };
 
 // Runs a scenario; returns the browser, the counter and the firmware
-export async function runScenario(page, { counter: options, after, slow, factoryReset, custom, missing, damaged, serial, language, analytics }) {
-    const counter = options && new Counter(options);
+export async function runScenario(page, { counter: options, runningCounter, after, slow, factoryReset, custom, missing, damaged, serial, language, analytics }) {
+    const counter = runningCounter ?? (options && new Counter(options));
     let firmware = custom;
 
     const download = path => {

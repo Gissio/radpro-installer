@@ -2,22 +2,43 @@
 
 export const currentRadProVersion = '3.2';
 
+const fs2011 = {
+    lastUnsupportedVersion: '3.2',
+    usesLoader: true,
+    flashSize: 0x10000,
+    flashPageSize: 0x400,
+    selectTube: true,
+    keys: {
+        move: 'Press Up / Down',
+        select: 'Press Menu/OK',
+        back: 'Press Play/Pause',
+        power: 'Hold Power',
+        displayOff: 'Press Power',
+        lock: 'Hold Play/Pause + Power',
+        secondary: 'Press Play/Pause',
+        reset: 'Hold Play/Pause',
+        pulseSound: 'Hold Menu/OK',
+        random: 'Press Menu/OK',
+    },
+};
+
 // Devices without env can't be updated with the web installer. Disabled devices
-// can't be updated yet: their system bootloader can't use the serial port.
+// can't be updated yet: their loader has not been tested on a device.
 //
+// lastUnsupportedVersion: last version that can't be updated
+// usesLoader: whether the device is updated with a loader (see loaders.js)
 // keys: how to start each action of keyActions
 export const installInfos = {
-    'FS2011 (STM32F051C8)': {},
-    'FS2011 (GD32F150C8)': {},
-    'FS2011 (GD32F103C8)': {},
+    'FS2011 (STM32F051C8)': { env: 'fs2011-stm32f051c8', ...fs2011 },
+    'FS2011 (GD32F150C8)': { env: 'fs2011-gd32f150c8', ...fs2011 },
+    'FS2011 (GD32F103C8)': { env: 'fs2011-gd32f103c8', ...fs2011 },
     'Bosean FS-600': {
         env: 'bosean-fs600',
         disabled: true,
-        productId: 0x460,
-        uniqueIdAddress: 0x1fff7590,
+        lastUnsupportedVersion: '3.2',
+        usesLoader: true,
         flashSize: 0x20000,
         flashPageSize: 0x800,
-        extendedErase: true,
         selectTube: true,
         keys: {
             move: 'Press Up / Down',
@@ -35,11 +56,10 @@ export const installInfos = {
     'Bosean FS-1000': {
         env: 'bosean-fs1000',
         disabled: true,
-        productId: 0x460,
-        uniqueIdAddress: 0x1fff7590,
+        lastUnsupportedVersion: '3.2',
+        usesLoader: true,
         flashSize: 0x20000,
         flashPageSize: 0x800,
-        extendedErase: true,
         selectTube: true,
         keys: {
             move: 'Press Mode / Set',
@@ -54,6 +74,7 @@ export const installInfos = {
     },
     'Bosean FS-5000': {
         env: 'bosean-fs5000',
+        lastUnsupportedVersion: '3.0.1',
         productId: 0x435,
         uniqueIdAddress: 0x1fff7590,
         flashSize: 0x40000,
@@ -107,6 +128,7 @@ export const keyActions = {
     },
     'System': {
         power: 'Power on/off',
+        displayOff: 'Turn off display',
         lock: 'Toggle lock mode',
     },
     'Measurement View': {
@@ -156,9 +178,17 @@ export const languageNameFromCode = {
 
 export const Software = {
     SystemBootloader: 'System bootloader',
+    Loader: 'Loader',
     RadPro: 'Rad Pro',
     GQ: 'GQ',
 };
+
+// Returns the devices whose firmware is published in the current version
+export function getPublishedEnvs() {
+    return Object.values(installInfos)
+        .filter(({ env, lastUnsupportedVersion = '' }) => env && (currentRadProVersion > lastUnsupportedVersion))
+        .map(({ env }) => env);
+}
 
 export function getDefaultLanguageCode() {
     const languageCode = (navigator.language ?? '').slice(0, 2).toLowerCase();

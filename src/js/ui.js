@@ -10,7 +10,8 @@ export function pushHTML(html) {
 }
 
 export function pushError(message, recoverable = true) {
-    closePort();
+    // The device may be disconnected
+    closePort().catch(() => { });
 
     disableControls();
 

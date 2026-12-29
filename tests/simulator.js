@@ -20,17 +20,21 @@ const xor = data => data.reduce((a, b) => a ^ b, 0);
 // * software: 'radpro', 'gq', or 'bootloader' (recovery mode)
 // * bootloader: false if START bootloader leads nowhere
 // * productId, flashSize, pageSize, extendedErase: bootloader properties
+// * usesLoader: whether START bootloader receives a loader
 // * resetLines: whether DTR and RTS select the bootloader and reset
 // * staysOff: whether it does not start after an installation
 // * bootRequests: number of requests it ignores after an installation
 // * locked: whether the flash memory is protected against reading
-// * fail(command, count): 'nack' or 'silent' to make a bootloader command fail
+// * fail(command, count): makes a bootloader command fail: 'nack', 'silent',
+//   'lost' (loses the next byte), 'wrong' (writes a wrong value) or 'unplugged'
 export class Counter {
     constructor(options) {
         Object.assign(this, { bootloader: true, serial: '0123456789abcdef01234567', fail: () => null }, options);
 
         this.flash = new Uint8Array(this.flashSize ?? 0).fill(0x55);
         this.requests = [];
+        this.time = 0;
+        this.getTime = () => 0;
         this.commandCounts = {};
         this.signals = {};
         this.reset(this.software);
@@ -63,17 +67,39 @@ export class Counter {
 
     // Returns the response to the received data
     receive(data, { parity, baudRate }) {
-        const isBootloaderPort = (parity === 'even');
-        if ((this.mode === 'dead') || (isBootloaderPort !== (this.mode === 'bootloader')) ||
+        const time = this.getTime();
+        if (this.mode === 'loader') {
+            // The loader ignores the parity, and gives up on incomplete commands
+            if (baudRate !== 115200) {
+                return [0xf8, 0x1f];
+            }
+            if (time - this.time > 1000) {
+                this.received = [];
+                this.step = null;
+            }
+        }
+        this.time = time;
+
+        const isBootloaderPort = (parity === 'even') || (this.mode === 'loader');
+        const isBootloader = ['bootloader', 'loader'].includes(this.mode);
+        if ((this.mode === 'dead') || (isBootloaderPort !== isBootloader) ||
             (!isBootloaderPort && baudRate !== 115200)) {
             return [];
         }
 
         const response = [];
         for (const byte of data) {
+            if (this.losesByte) {
+                this.losesByte = false;
+
+                continue;
+            }
+
             this.received.push(byte);
-            if (this.mode === 'bootloader') {
+            if (['bootloader', 'loader'].includes(this.mode)) {
                 response.push(...this.receiveBootloader());
+            } else if (this.mode === 'receiver') {
+                this.receiveLoader();
             } else {
                 response.push(...new TextEncoder().encode(this.receiveApp()));
             }
@@ -117,6 +143,12 @@ export class Counter {
         } else if (request === 'GET devicePower') {
             return `OK ${this.power ?? 1}\r\n`;
         } else if (request === 'START bootloader') {
+            if (this.usesLoader) {
+                this.reset('receiver');
+
+                return 'OK\r\ny';
+            }
+
             this.reset(this.bootloader ? 'bootloader' : 'dead');
 
             return 'OK\r\n';
@@ -127,8 +159,36 @@ export class Counter {
         return 'ERROR\r\n';
     }
 
+    // Receives a loader: size, checksum and program
+    receiveLoader() {
+        const data = Buffer.from(this.received);
+        if (data.length < 8 || data.length < 8 + data.readUInt32BE(0)) {
+            return;
+        }
+
+        // As in stm32_bootloader.c
+        let checksum = data.readUInt32BE(4);
+        for (const value of data.subarray(8)) {
+            checksum = (checksum - value) >>> 0;
+            checksum = ((checksum << 1) | (checksum >>> 31)) >>> 0;
+        }
+
+        this.loader = data.subarray(8);
+        if (checksum) {
+            this.startApp();
+        } else {
+            this.reset('loader');
+        }
+    }
+
     receiveBootloader() {
-        if (!this.synced) {
+        if (this.mode === 'loader' && this.step === null && this.received[0] === 0x7f) {
+            this.received = [];
+
+            return [ACK];
+        }
+
+        if (!this.synced && this.mode === 'bootloader') {
             this.synced = (this.received.pop() === 0x7f);
 
             return this.synced ? [ACK] : [];
@@ -147,7 +207,13 @@ export class Counter {
 
             const count = this.commandCounts[command] = (this.commandCounts[command] ?? 0) + 1;
             const failure = this.fail(command, count);
-            if (failure !== null) {
+            if (failure === 'unplugged') {
+                throw new DOMException('The device has been lost.', 'NetworkError');
+            } else if (failure === 'lost') {
+                this.losesByte = true;
+            } else if (failure === 'wrong') {
+                this.writesWrong = true;
+            } else if (failure !== null) {
                 return (failure === 'nack') ? [NACK] : [];
             }
 
@@ -158,6 +224,10 @@ export class Counter {
     }
 
     isSupported(command) {
+        if (this.mode === 'loader') {
+            return [0x00, 0x02, 0x11, 0x21, 0x31, 0x43].includes(command);
+        }
+
         return [0x00, 0x01, 0x02, 0x11, 0x21, 0x31, this.extendedErase ? 0x44 : 0x43, 0x92].includes(command);
     }
 
@@ -188,6 +258,10 @@ export class Counter {
     startCommand(command) {
         switch (command) {
             case 0x02:
+                if (this.mode === 'loader') {
+                    return [ACK, this.hardware.length - 1, ...Buffer.from(this.hardware), ACK];
+                }
+
                 return [ACK, 1, this.productId >> 8, this.productId & 0xff, ACK];
 
             case 0x11:
@@ -198,6 +272,10 @@ export class Counter {
                 this.expectAddress(address => {
                     this.expect(() => 2, ([count]) => {
                         const offset = address - FLASH_BASE;
+                        if (this.mode === 'loader' && (offset < 0 || offset + count >= this.flash.length)) {
+                            return [NACK];
+                        }
+
                         const data = Array.from({ length: count + 1 },
                             (_, i) => this.flash[offset + i] ?? (i + 1));
 
@@ -223,6 +301,11 @@ export class Counter {
                     this.expect(data => data[0] + 3, data => {
                         if (xor(data)) {
                             return [NACK];
+                        }
+
+                        if (this.writesWrong) {
+                            this.writesWrong = false;
+                            data[5] ^= 0x10;
                         }
 
                         data.slice(1, -1).forEach((value, i) => {
@@ -415,6 +498,10 @@ export class Browser {
     constructor(page, counter, { download = () => null, serial = true, language = 'en-US', analytics = true } = {}) {
         this.addElement('div', 'dropZone');
         this.addElement('div', 'container').insertAdjacentHTML = (position, html) => this.addHTML(html);
+
+        if (counter) {
+            counter.getTime = () => this.clock.now;
+        }
 
         const document = {
             body: { scrollHeight: 0 },

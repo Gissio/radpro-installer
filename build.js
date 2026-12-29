@@ -25,6 +25,7 @@ const { outputFiles } = await build({
     bundle: true,
     charset: 'utf8',
     format: 'iife',
+    loader: { '.bin': 'binary' },
     target: 'es2022',
     write: false,
 });

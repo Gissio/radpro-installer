@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
-import { currentRadProVersion, installInfos, languageNameFromCode } from '../src/js/devices.js';
-import { customFirmwares, devices, runScenario, scenarios } from './scenarios.js';
+import { currentRadProVersion, getPublishedEnvs, languageNameFromCode } from '../src/js/devices.js';
+import { customFirmwares, devices, getTestFirmware, runScenario, scenarios } from './scenarios.js';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -27,6 +27,11 @@ const installs = [
     'FS-5000 recovery, locked',
     'FS-5000 custom firmware',
     'FS-5000 failed erase and write, retried',
+    'FS-5000 wrong writes, retried',
+    'FS2011 update',
+    'FS2011 factory reset',
+    'FS2011 rejected and lost data, retried',
+    'FS2011 wrong writes, retried',
     'GMC-800 update',
     'GMC-800 installation',
     'GMC-800DE installation',
@@ -98,11 +103,7 @@ test('A damaged download is not installed', async () => {
 });
 
 test('The firmware folder has the current version', () => {
-    for (const { env } of Object.values(installInfos)) {
-        if (env === undefined) {
-            continue;
-        }
-
+    for (const env of getPublishedEnvs()) {
         const expected = Object.keys(languageNameFromCode)
             .map(languageCode => `radpro-${env}-${languageCode}-${currentRadProVersion}.bin`);
         const files = readdirSync(new URL(`../firmware/${env}`, import.meta.url));
@@ -116,16 +117,58 @@ test('Error reports tell where it failed', async () => {
         .map(line => new URL(line.slice(6)).searchParams.get('op'));
 
     assert.deepEqual(await getOps('FS-5000 failed erase'), ['eraseFirmware (page 1), attempt 3']);
-    assert.match((await getOps('FS-5000 stops answering'))[0], /^writeFirmware \(address 0x800[0-9a-f]+\), attempt 0$/);
+    assert.match((await getOps('FS-5000 stops answering'))[0], /^writeFirmware \(address 0x800[0-9a-f]+\), attempt 3$/);
+});
+
+test('An update keeps the data of the FS2011', async () => {
+    const { counter, firmware } = await run('FS2011 update');
+
+    assert.ok(counter.flash.slice(firmware.length).every(value => value === 0x55));
+});
+
+// Before erasing, after erasing, while writing and while writing the first page
+for (const [command, count] of [[0x43, 1], [0x43, 20], [0x31, 1], [0x31, 80], [0x31, 143]]) {
+    test(`FS2011 unplugged at command 0x${command.toString(16)} number ${count}`, async () => {
+        const scenario = scenarios['FS2011 update'];
+        const fail = (c, n) => (c === command && n === count) ? 'unplugged' : null;
+        const { browser, counter } = await runScenario(page, { ...scenario, counter: { ...scenario.counter, fail } });
+        assert.match(browser.html, /<h2>Error.*recovery instructions/s);
+
+        // The loader keeps running: installing again works
+        const mode = counter.mode;
+        assert.equal(mode, 'loader');
+        const again = await runScenario(page, { runningCounter: counter, custom: scenario.custom });
+        assert.match(again.browser.html, /running <b>recovery mode<\/b>.*<h2>Step 5: /s);
+        assert.deepEqual(counter.flash.slice(0, scenario.custom.length), scenario.custom);
+        assert.ok(counter.flash.slice(scenario.custom.length).every(value => value === 0x55));
+        assert.equal(counter.mode, 'radpro');
+    });
+}
+
+test('Each FS2011 gets its own loader', async () => {
+    for (const mcu of ['STM32F051C8', 'GD32F150C8', 'GD32F103C8']) {
+        const hardware = `FS2011 (${mcu})`;
+        const { browser, counter } = await runScenario(page, {
+            counter: { ...scenarios['FS2011 update'].counter, hardware },
+            custom: getTestFirmware(hardware, 0xa800, 0x400)
+        });
+
+        assert.match(browser.html, /<h2>Step 5: /);
+        assert.deepEqual(new Uint8Array(counter.loader),
+            new Uint8Array(readFileSync(new URL(`../src/loaders/loader-fs2011-${mcu.toLowerCase()}.bin`, import.meta.url))));
+        assert.ok(counter.loader.includes(hardware));
+    }
 });
 
 const messages = {
     'FS-5000 failed erase': /Failed to erase flash memory/,
-    'FS-5000 stops answering': /Timeout while waiting for response/,
+    'FS-5000 stops answering': /Failed to write flash memory/,
+    'FS2011 always writes wrong': /Failed to write flash memory/,
+    'FS2011 too old': /not compatible with devices running Rad Pro 3\.2 or earlier/,
     'FS-5000 too old': /not compatible with devices running Rad Pro 3\.0\.1 or earlier/,
     'FS-5000 missing firmware': /Could not download/,
     'FS-600 update': /web installer is not compatible with this device/,
-    'FS2011': /web installer is not compatible with this device/,
+    'FNIRSI GC-03': /web installer is not compatible with this device/,
     'Unknown Rad Pro device': /Rad Pro is not compatible with this device/,
     'GMC-800V2 with the original firmware': /GMC-800V2 installation instructions/,
     'GMC-800V2 with Rad Pro': /GMC-800V2 installation instructions/,

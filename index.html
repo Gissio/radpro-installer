@@ -181,6 +181,22 @@ option:checked {
 
     <script>
 (() => {
+  var __toBinary = Uint8Array.fromBase64 || /* @__PURE__ */ (() => {
+    var table = new Uint8Array(128);
+    for (var i = 0; i < 64; i++) table[i < 26 ? i + 65 : i < 52 ? i + 71 : i < 62 ? i - 4 : i * 4 - 205] = i;
+    return (base64) => {
+      var n = base64.length, bytes = new Uint8Array((n - (base64[n - 1] == "=") - (base64[n - 2] == "=")) * 3 / 4 | 0);
+      for (var i2 = 0, j = 0; i2 < n; ) {
+        var c0 = table[base64.charCodeAt(i2++)], c1 = table[base64.charCodeAt(i2++)];
+        var c2 = table[base64.charCodeAt(i2++)], c3 = table[base64.charCodeAt(i2++)];
+        bytes[j++] = c0 << 2 | c1 >> 4;
+        bytes[j++] = c1 << 4 | c2 >> 2;
+        bytes[j++] = c2 << 6 | c3;
+      }
+      return bytes;
+    };
+  })();
+
   // src/js/analytics.js
   var analyticsURL = "https://stefanschmidtart.com/radpro/";
   var currentOp = "";
@@ -208,18 +224,36 @@ option:checked {
 
   // src/js/devices.js
   var currentRadProVersion = "3.2";
+  var fs2011 = {
+    lastUnsupportedVersion: "3.2",
+    usesLoader: true,
+    flashSize: 65536,
+    flashPageSize: 1024,
+    selectTube: true,
+    keys: {
+      move: "Press Up / Down",
+      select: "Press Menu/OK",
+      back: "Press Play/Pause",
+      power: "Hold Power",
+      displayOff: "Press Power",
+      lock: "Hold Play/Pause + Power",
+      secondary: "Press Play/Pause",
+      reset: "Hold Play/Pause",
+      pulseSound: "Hold Menu/OK",
+      random: "Press Menu/OK"
+    }
+  };
   var installInfos = {
-    "FS2011 (STM32F051C8)": {},
-    "FS2011 (GD32F150C8)": {},
-    "FS2011 (GD32F103C8)": {},
+    "FS2011 (STM32F051C8)": { env: "fs2011-stm32f051c8", ...fs2011 },
+    "FS2011 (GD32F150C8)": { env: "fs2011-gd32f150c8", ...fs2011 },
+    "FS2011 (GD32F103C8)": { env: "fs2011-gd32f103c8", ...fs2011 },
     "Bosean FS-600": {
       env: "bosean-fs600",
       disabled: true,
-      productId: 1120,
-      uniqueIdAddress: 536835472,
+      lastUnsupportedVersion: "3.2",
+      usesLoader: true,
       flashSize: 131072,
       flashPageSize: 2048,
-      extendedErase: true,
       selectTube: true,
       keys: {
         move: "Press Up / Down",
@@ -237,11 +271,10 @@ option:checked {
     "Bosean FS-1000": {
       env: "bosean-fs1000",
       disabled: true,
-      productId: 1120,
-      uniqueIdAddress: 536835472,
+      lastUnsupportedVersion: "3.2",
+      usesLoader: true,
       flashSize: 131072,
       flashPageSize: 2048,
-      extendedErase: true,
       selectTube: true,
       keys: {
         move: "Press Mode / Set",
@@ -256,6 +289,7 @@ option:checked {
     },
     "Bosean FS-5000": {
       env: "bosean-fs5000",
+      lastUnsupportedVersion: "3.0.1",
       productId: 1077,
       uniqueIdAddress: 536835472,
       flashSize: 262144,
@@ -308,6 +342,7 @@ option:checked {
     },
     "System": {
       power: "Power on/off",
+      displayOff: "Turn off display",
       lock: "Toggle lock mode"
     },
     "Measurement View": {
@@ -355,6 +390,7 @@ option:checked {
   };
   var Software = {
     SystemBootloader: "System bootloader",
+    Loader: "Loader",
     RadPro: "Rad Pro",
     GQ: "GQ"
   };
@@ -408,6 +444,7 @@ option:checked {
       await port.close();
       await sleep(10);
     }
+    receivedData = [];
     await port.open({ baudRate, dataBits: 8, parity, stopBits: 1 });
   }
   async function closePort() {
@@ -421,8 +458,11 @@ option:checked {
   async function sendData(data) {
     log("sendData: " + getHexString(data));
     const writer = port.writable.getWriter();
-    await writer.write(Uint8Array.from(data));
-    writer.releaseLock();
+    try {
+      await writer.write(Uint8Array.from(data));
+    } finally {
+      writer.releaseLock();
+    }
   }
   async function receiveData(count, timeoutMs) {
     const reader = port.readable.getReader();
@@ -469,8 +509,8 @@ option:checked {
   // src/js/bootloader.js
   var syncTimeout = 50;
   var requestTimeout = 50;
-  var readTimeout = 100;
-  var writeTimeout = 200;
+  var readTimeout = 500;
+  var writeTimeout = 500;
   var erasePageTimeout = 800;
   var eraseAllTimeout = 24e3;
   async function receiveAck(timeoutMs = requestTimeout) {
@@ -508,12 +548,12 @@ option:checked {
       }
     }
   }
-  async function getProductId() {
+  async function getId() {
     await sendCommand(2);
     const [count] = await receiveData(1, requestTimeout);
     const data = await receiveData(count + 1, readTimeout);
     await receiveAck();
-    return data[0] << 8 | data[1];
+    return data;
   }
   async function readMemory(address, count) {
     await sendCommand(17);
@@ -545,9 +585,10 @@ option:checked {
     await syncBootloader();
     let productId;
     try {
-      productId = await getProductId();
+      const id2 = await getId();
+      productId = id2[0] << 8 | id2[1];
     } catch (error) {
-      if (!(error instanceof TimeoutError)) {
+      if (!(error instanceof InvalidResponseError) && !(error instanceof TimeoutError)) {
         throw error;
       }
       return null;
@@ -656,13 +697,17 @@ option:checked {
       throw new FirmwareError(`The checksum of this firmware is wrong. If you changed the file, sign it again with ${signLink}.`);
     }
   }
+  var blockSize = 256;
+  var giveUpTime = 1500;
   async function retry(op, action, message) {
     for (let attempt = 0; attempt < 4; attempt++) {
       setCurrentOp(`${op}, attempt ${attempt}`);
       try {
-        return await action();
+        return await action(attempt);
       } catch (error) {
-        if (!(error instanceof InvalidResponseError)) {
+        if (error instanceof TimeoutError) {
+          await sleep(giveUpTime);
+        } else if (!(error instanceof InvalidResponseError)) {
           throw error;
         }
       }
@@ -680,22 +725,55 @@ option:checked {
       onProgress((page + 1) / pageNum);
     }
   }
-  async function writeFirmware(firmware, onProgress) {
-    const blockSize = 256;
-    const blockNum = Math.ceil(firmware.length / blockSize);
-    for (let block = blockNum - 1; block >= 0; block--) {
-      const offset = block * blockSize;
-      const address = flashBase + offset;
-      const data = new Uint8Array(blockSize).fill(255);
-      data.set(firmware.subarray(offset, offset + blockSize));
-      await retry(
-        `writeFirmware (address 0x${address.toString(16)})`,
-        () => writeMemory(address, data),
-        "Failed to write flash memory."
-      );
-      onProgress((blockNum - block) / blockNum);
+  async function writePage(address, data) {
+    for (let offset = data.length - blockSize; offset >= 0; offset -= blockSize) {
+      const block = data.subarray(offset, offset + blockSize);
+      if (block.some((value) => value !== 255)) {
+        await writeMemory(address + offset, block);
+      }
+    }
+    for (let offset = 0; offset < data.length; offset += blockSize) {
+      const block = await readMemory(address + offset, blockSize);
+      if (block.some((value, i) => value !== data[offset + i])) {
+        throw new InvalidResponseError("Wrong flash memory.");
+      }
     }
   }
+  async function writeFirmware({ flashPageSize, extendedErase }, firmware, onProgress) {
+    const pageNum = Math.ceil(firmware.length / flashPageSize);
+    for (let page = pageNum - 1; page >= 0; page--) {
+      const offset = page * flashPageSize;
+      const address = flashBase + offset;
+      const data = new Uint8Array(flashPageSize).fill(255);
+      data.set(firmware.subarray(offset, offset + flashPageSize));
+      await retry(
+        `writeFirmware (address 0x${address.toString(16)})`,
+        async (attempt) => {
+          if (attempt > 0) {
+            await erasePage(page, extendedErase);
+          }
+          await writePage(address, data);
+        },
+        "Failed to write flash memory."
+      );
+      onProgress((pageNum - page) / pageNum);
+    }
+  }
+
+  // src/loaders/loader-fs2011-stm32f051c8.bin
+  var loader_fs2011_stm32f051c8_default = __toBinary("AB4AINUAACCAIgNLgLLZaRFC/NAYhXBHAEQAQBC1BiD/9/L/ECD/9+//ACD/9+z/AiD/9+n/ESD/9+b/ISD/9+P/MSD/9+D/QyD/993/eSD/99r/EL0QtRMg//fV/wAkBUvgXAE0//fP/xQs+NF5IP/3yv8QvcBGAgQAIBC1BAB5IAAsANFaOP/3vv8gABC9cLUIICAlC0oLTAxODEsmYNlpKUIC0JiMwLJwvdlpAUIC0BlqAUMZYgE6ACrv0QEgQELy55DQAwAAMABAqqoAAABEAED4tSMiACQgSyBPPHAcYNpgH0oaYFxgnGD/99D/BR4G2jt4ACv40QE0HSz12f7nfygE0Xkg//d+/wAk7ef/977//yMAJmtAmEIU0RJOES0R0AfcEU4ALQ3QEE4CLQrQACYI4A9OMS0F0A5OQy0C0A5OIS300TAAQx6YQcCy//eU/wQeydCwR9fnAEQAQBgEACANFAAAxwEAIB0AACBXAAAgRQMAIJECACAxAgAgcLUWAAQARRj/94L/ACgL26xCBNEwGkNCWEHAsnC9RkAgcPayATTv5wAg9+cHtQAiBCEBqP/35P8AI5hCAdABmxu6GAAOvXO1//fw//gjACQbBsMYBQAgABNKmkJgQcCy//dM/6BCEtBrRt4d/yIBITAA//fF/6BCBNAyeAtJUhmRQmRBIAD/9zn/ACgJ0XO9IHj/9/n+ATQyeGMbmkL30vXnLAD458BG//8AAP//AAgQtf/3u//4IxsGwBhDQlhBwLL/9xv/ACgA0P7nEL0BIgZL2WgRQvzRgCIaYdhoFCMYQENCWEHAsnBHwEYAIAJABEsFSlpgBUpaYDQi2mAYYXBHwEYAIAJAIwFnRauJ783wtZOw//f8/gcAACA/LwTY+rJ5HAKo//dr/wAjASQaAD8hBEAALA3RACQgAP/33v4TsPC9FAACqBhcATOBQlRB5LLv57tC9d0BIhZLACUacCXgFUsVSgIgGmCAIgKr61ySApsYmwIBk//3uv9AIgGbD04BNXNhM2kTQzNh//ef/wAoDNECMP/3q/9AIgGbc2EzaRNDM2H/95L/ACjE0K9C19rC5xgEACAAMABAqqoAAAAgAkBwtcCw//cw//gjGwbCGB1LBQABJAAgmkIB2CAAqEMgQP/3iv4AKBTQ//eQ/gAoDdtGHDRACtEUSkMZk0IG2MKyMQBoRv/3+v4AKBDRACD/93P+QLBwvQEg//do/2pGElsrGRqA//dR/wAo79ACNKZC8dgyAGlGKAAA8BL4Q0JYQeXnwEb//wAA//8ACHBHwEYDABIYk0IA0XBHGXABM/nnMLUAJKJCAdEAIAXgA11lHAxdo0IB0BgbML0sAPLnRlMyMDExIChTVE0zMkYwNTFDOCkAAA==");
+
+  // src/loaders/loader-fs2011-gd32f150c8.bin
+  var loader_fs2011_gd32f150c8_default = __toBinary("AB4AIM0AACACS9ppEgb81RiFcEcARABACLUGIP/39P8QIP/38f8AIP/37v8CIP/36/8RIP/36P8hIP/35f8xIP/34v9DIP/33/+96AhAeSDa5xC1EiD/99f/ACEFTGBc//fS/wExEyn50XkgvegQQMrnAL/eAwAgAUYItQAoFL95IB8g//fA/whGCL0QtUr2qiQLSgtIDEsEYNlpiQYC1ZiMwLIQvdlpCQdCvxlqQfAIARliATrv0U/w/zDy5wC/kNADAAAwAEAARABAACQjISVLJk6AtTRwHGDZYEHyDUEjT9/4nIDf+JyQGWBcYJxg//fM/wUeCNozeAAr+NEBNB0s9dn+5wRG8ud/LQTReSD/93r/ACTr5//3uP+F8P8DmEIF0REtF9AE3N2xAi0J0AAkCOAxLRHQQy0R0CEt99EMTADgDEwgHBi/ASD/95T/ACjY0KBH3ec8RvTnREby50xG8OcFTO7nAEQAQPQDACDNAQAgLQIAIFMAACAZAAAgLQMAIIECACBwtQVGFEZGGP/3fP8AKArbtUID0SMaWEJYQXC9REAF+AEL5LLw5wAg9+cHtQQhACIN6wEA//fk/wixAZgAugOwXfgE+xO1//fw/wRGAPF4QLD1gD8svwAgASD/90n/iLH/IgEhDfEHAP/3yv84sZ34BwALSyBEmEKMvwAgASD/9zf/ULkCsBC9CF3/9/n+ATGd+Acwi0L30vTnACH45wC///8ACAi1//fA/wDxeENYQlhB//cd/wCx/ucIvQZL2mjSB/zUgCIaYdtoE/AUDwy/ASAAIHBHAL8AIAJABEsFSlpgAvGIMlpgNCLaYBhhcEcAIAJAIwFnRS3p8EORsP/3Af8/KAdGD9jCskEcaEb/93f/ACMA8AEBgbkAIQhG//fn/hGwvejwgwAg8ucd+AMQATM/KYy/ACEBIe3nu0L13QEiFUsAJBpw3/hUkEr2qigSTR7gyfgAgB34BGACIAb1ADa2Av/3uv9uYStpATRD8EADK2H/96L/WLkCIP/3rv9uYStpQ/BAAyth//eX/wAow9CnQt7awef0AwAgACACQAAwAEBwtcCw//c//wDxeEOz9YA/BUY2v8BDACAA8AEA//eW/qCx//ed/gIeDdtWHBbwAQQJ0RJLURmZQgXY0rIxRmhG//cM/3i5ACD/94D+QLBwvQEg//dx/z34BDArU//3XP8AKPDQAjSmQvLYMkZpRihGAPAQ+LD6gPBACeXn//8ACHBHAL8DRgJEk0IA0XBHA/gBG/nnMLUAJKJCAdEAIAfgA10BNA0ZFfgBXKtC9NBYGzC9RlMyMDExIChHRDMyRjE1MEM4KQAAAA==");
+
+  // src/loaders/loader-fs2011-gd32f103c8.bin
+  var loader_fs2011_gd32f103c8_default = __toBinary("AB4AIMUAACACSxpoEgb81VhgcEcARABACLUGIP/39P8QIP/38f8AIP/37v8CIP/36/8RIP/36P8hIP/35f8xIP/34v9DIP/33/+96AhAeSDa5xC1EiD/99f/ACEFTGBc//fS/wExEyn50XkgvegQQMrnAL/WAwAgAUYItQAoFL95IB8g//fA/whGCL1K9qogELUJSglJCksIYBxopAYC1VhowLIQvRxoJAdIv1xoATry0U/w/zD155DQAwAAMABAAEQAQAAkIyElSyZOgLU0cNxgmWBD8gxBI0/f+JyA3/ickNlgHGFcYf/30P8FHgjaM3gAK/jRATQdLPXZ/ucERvLnfy0E0Xkg//d+/wAk6+f/97z/hfD/A5hCBdERLRfQBNzdsQItCdAAJAjgMS0R0EMtEdAhLffRDEwA4AxMIBwYvwEg//eY/wAo2NCgR93nPEb050RG8udMRvDnBUzu5wBEAEDsAwAgxQEAICUCACBTAAAgGQAAICUDACB5AgAgcLUFRhRGRhj/94D/ACgK27VCA9EjGlhCWEFwvURABfgBC+Sy8OcAIPfnB7UEIQAiDesBAP/35P8IsQGYALoDsF34BPsTtf/38P8ERgDxeECw9YA/LL8AIAEg//dN/4ix/yIBIQ3xBwD/98r/OLGd+AcAC0sgRJhCjL8AIAEg//c7/1C5ArAQvQhd//f9/gExnfgHMItC99L05wAh+OcAv///AAgItf/3wP8A8XhDWEJYQf/3If8Asf7nCL0GS9po0gf81IAiGmHbaBPwFA8MvwEgACBwRwC/ACACQARLBUpaYALxiDJaYDQi2mAYYXBHACACQCMBZ0Ut6fBDkbD/9wX/PygHRg/YwrJBHGhG//d3/wAjAPABAYG5ACEIRv/36/4RsL3o8IMAIPLnHfgDEAEzPymMvwAhASHt57tC9d0BIhVLACQacN/4VJBK9qooEk0e4Mn4AIAd+ARgAiAG9QA2tgL/97r/bmEraQE0Q/BAAyth//ei/1i5AiD/967/bmEraUPwQAMrYf/3l/8AKMPQp0Le2sHn7AMAIAAgAkAAMABAcLXAsP/3P/8A8XhDs/WAPwVGNr/AQwAgAPABAP/3mv6gsf/3of4CHg3bVhwW8AEECdESS1EZmUIF2NKyMUZoRv/3DP94uQAg//eE/kCwcL0BIP/3cf89+AQwK1P/91z/ACjw0AI0pkLy2DJGaUYoRgDwEPiw+oDwQAnl5///AAhwRwC/A0YCRJNCANFwRwP4ARv55zC1ACSiQgHRACAH4ANdATQNGRX4AVyrQvTQWBswvUZTMjAxMSAoR0QzMkYxMDNDOCkAAAA=");
+
+  // src/loaders/loader-bosean-fs600.bin
+  var loader_bosean_fs600_default = __toBinary("AB4AINkAACBjAgAggCIDS9lpEUL80JhicEfARgA4AUAQtQYg//fy/xAg//fv/wAg//fs/wIg//fp/xEg//fm/yEg//fj/zEg//fg/0Mg//fd/3kg//fa/xC9ELUMIP/31f8AJAVL4FwBNP/3z/8NLPjReSD/98r/EL3ARkoEACAQtQQAeSAALADRWjj/977/IAAQvXC1CCAgJQtKC0wMTgxLJmDZaSlCAtBYasCycL3ZaQFCAtAZagFDGWIBOgAq79EBIEBC8ueQ0AMAADAAQKqqAAAAOAFA+LUjSiNLACSaYCMiIksjTzxwHGDaYCJKGmBcYJxg//fN/wUeBto7eAAr+NEBNB0s9dn+538oBNF5IP/3e/8AJO3n//e7//8jACZrQJhCFNEUThEtEdAH3BNOAC0N0BNOAi0K0AAmCOARTjEtBdARTkMtAtAQTiEt9NEwAEMemEHAsv/3kf8EHsnQsEfX58BGAAAAIADtAOAAOAFAWAQAIA0UAADbAQAgIQAAIFsAACB5AwAgyQIAIEUCACBwtRYABABFGP/3ev8AKAvbrEIE0TAaQ0JYQcCycL1GQCBw9rIBNO/nACD35we1ACIEIQGo//fk/wAjmEIB0AGbG7oYAA69c7X/9/D/+CMAJBsGwxgFACAAE0qaQmBBwLL/90T/oEIS0GtG3h3/IgEhMAD/98X/oEIE0DJ4C0lSGZFCZEEgAP/3Mf8AKAnRc70geP/38f4BNDJ4YxuaQvfS9ecsAPjnwEb//wEA//8BCBC1//e7//gjGwbAGENCWEHAsv/3E/8AKADQ/ucQvQVLmmkAKgXagCKZaRIGCkOaYXBH/ucAIAJAoCIHS9ICGWkRQvzRgCISBlphGGkDSxhAQ0JYQcCycEcAIAJA+oMAAARLBUqaYAVKmmAFShphWGFwR8BGACACQCMBZ0Wrie/N+4MAAPC1k7D/9+L+BgAAID8uBNjysnEcAqj/91n/ACMBJBoAPyEEQAAsDdEAJCAA//fE/hOw8L0UAAKoGFwBM4FCVEHksu/ns0L13QEiFUsAJRpwFuAUSxRKFU8aYAIiAqtbXdsAGkMQAAGS//e4/4Aie2lSAhNDe2H/953/ACgD0AE1rkLm2tHnAZj/96j/gCJ7aVICE0N7Yf/3jf8AKMTQ7udYBAAgADAAQKqqAAAAIAJA8LXDsP/3IP/4IxsGwhgiSwUAACCaQgPYBzAoQENCWEH/93L+ACgG0P/3eP4AKATaACD/92n+Q7DwvQckRhw0QPbRFkpDGZNC8tjCsjEAAqj/9+T+Lx0AKOrQpkIH2DIAAqkoAADwJvhDQlhB4ecBIP/3XP8CqxtZAqoBk6MYW2gBmTofEWA7YP/3PP8INwAoztAINOHnwEb//wEA//8BCHBHwEYDABIYk0IA0XBHGXABM/nnMLUAJKJCAdEAIAXgA11lHAxdo0IB0BgbML0sAPLnQm9zZWFuIEZTLTYwMAA=");
+
+  // src/loaders/loader-bosean-fs1000.bin
+  var loader_bosean_fs1000_default = __toBinary("AB4AINkAACBjAgAggCIDS9lpEUL80JhicEfARgA4AUAQtQYg//fy/xAg//fv/wAg//fs/wIg//fp/xEg//fm/yEg//fj/zEg//fg/0Mg//fd/3kg//fa/xC9ELUNIP/31f8AJAVL4FwBNP/3z/8OLPjReSD/98r/EL3ARkoEACAQtQQAeSAALADRWjj/977/IAAQvXC1CCAgJQtKC0wMTgxLJmDZaSlCAtBYasCycL3ZaQFCAtAZagFDGWIBOgAq79EBIEBC8ueQ0AMAADAAQKqqAAAAOAFA+LUjSiNLACSaYCMiIksjTzxwHGDaYCJKGmBcYJxg//fN/wUeBto7eAAr+NEBNB0s9dn+538oBNF5IP/3e/8AJO3n//e7//8jACZrQJhCFNEUThEtEdAH3BNOAC0N0BNOAi0K0AAmCOARTjEtBdARTkMtAtAQTiEt9NEwAEMemEHAsv/3kf8EHsnQsEfX58BGAAAAIADtAOAAOAFAXAQAIA0UAADbAQAgIQAAIFsAACB5AwAgyQIAIEUCACBwtRYABABFGP/3ev8AKAvbrEIE0TAaQ0JYQcCycL1GQCBw9rIBNO/nACD35we1ACIEIQGo//fk/wAjmEIB0AGbG7oYAA69c7X/9/D/+CMAJBsGwxgFACAAE0qaQmBBwLL/90T/oEIS0GtG3h3/IgEhMAD/98X/oEIE0DJ4C0lSGZFCZEEgAP/3Mf8AKAnRc70geP/38f4BNDJ4YxuaQvfS9ecsAPjnwEb//wEA//8BCBC1//e7//gjGwbAGENCWEHAsv/3E/8AKADQ/ucQvQVLmmkAKgXagCKZaRIGCkOaYXBH/ucAIAJAoCIHS9ICGWkRQvzRgCISBlphGGkDSxhAQ0JYQcCycEcAIAJA+oMAAARLBUqaYAVKmmAFShphWGFwR8BGACACQCMBZ0Wrie/N+4MAAPC1k7D/9+L+BgAAID8uBNjysnEcAqj/91n/ACMBJBoAPyEEQAAsDdEAJCAA//fE/hOw8L0UAAKoGFwBM4FCVEHksu/ns0L13QEiFUsAJRpwFuAUSxRKFU8aYAIiAqtbXdsAGkMQAAGS//e4/4Aie2lSAhNDe2H/953/ACgD0AE1rkLm2tHnAZj/96j/gCJ7aVICE0N7Yf/3jf8AKMTQ7udcBAAgADAAQKqqAAAAIAJA8LXDsP/3IP/4IxsGwhgiSwUAACCaQgPYBzAoQENCWEH/93L+ACgG0P/3eP4AKATaACD/92n+Q7DwvQckRhw0QPbRFkpDGZNC8tjCsjEAAqj/9+T+Lx0AKOrQpkIH2DIAAqkoAADwJvhDQlhB4ecBIP/3XP8CqxtZAqoBk6MYW2gBmTofEWA7YP/3PP8INwAoztAINOHnwEb//wEA//8BCHBHwEYDABIYk0IA0XBHGXABM/nnMLUAJKJCAdEAIAXgA11lHAxdo0IB0BgbML0sAPLnQm9zZWFuIEZTLTEwMDAAAAAA");
 
   // src/js/radpro.js
   var requestTimeout3 = 200;
@@ -751,13 +829,71 @@ option:checked {
     await requestOK(`SET deviceTime ${Math.floor(date.getTime() / 1e3)}`);
   }
 
+  // src/js/loaders.js
+  var loaders = {
+    "FS2011 (STM32F051C8)": loader_fs2011_stm32f051c8_default,
+    "FS2011 (GD32F150C8)": loader_fs2011_gd32f150c8_default,
+    "FS2011 (GD32F103C8)": loader_fs2011_gd32f103c8_default,
+    "Bosean FS-600": loader_bosean_fs600_default,
+    "Bosean FS-1000": loader_bosean_fs1000_default
+  };
+  var readyTimeout = 3e3;
+  var giveUpTime2 = 1500;
+  function getBytes(value) {
+    return [24, 16, 8, 0].map((shift) => value >>> shift & 255);
+  }
+  function getChecksum(data) {
+    return data.reduceRight((checksum, value) => (checksum >>> 1 | checksum << 31) + value >>> 0, 0);
+  }
+  async function connectLoader() {
+    await openPort(115200, "even");
+    await syncBootloader();
+    return String.fromCharCode(...await getId());
+  }
+  async function detectLoaderDevice() {
+    setCurrentOp("detectLoaderDevice");
+    await sleep(giveUpTime2);
+    let hardware;
+    try {
+      hardware = await connectLoader();
+    } catch (error) {
+      if (!(error instanceof InvalidResponseError) && !(error instanceof TimeoutError)) {
+        throw error;
+      }
+      return null;
+    }
+    if (!(hardware in installInfos)) {
+      return null;
+    }
+    return {
+      hardware,
+      software: Software.Loader,
+      version: "recovery mode",
+      languageCode: getDefaultLanguageCode(),
+      id: "unknown",
+      readoutProtected: false
+    };
+  }
+  async function startLoader(hardware) {
+    const loader = loaders[hardware];
+    await startRadProBootloader();
+    setCurrentOp("startLoader");
+    while ((await receiveData(1, readyTimeout))[0] !== 121) ;
+    await sendData([...getBytes(loader.length), ...getBytes(getChecksum(loader)), ...loader]);
+    await sleep(200);
+    if (await connectLoader() !== hardware) {
+      throw new InvalidResponseError("Wrong loader.");
+    }
+  }
+
   // src/js/ui.js
   function pushHTML(html) {
     document.getElementById("container").insertAdjacentHTML("beforeend", html);
     window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
   }
   function pushError(message, recoverable = true) {
-    closePort();
+    closePort().catch(() => {
+    });
     disableControls();
     pushHTML(`<h2>Error</h2>
 
@@ -848,7 +984,7 @@ ${tube}`;
       return;
     }
     const isCustom = customFirmware !== null;
-    const isRadPro = deviceInfo.software === Software.RadPro;
+    const isRadPro = [Software.RadPro, Software.Loader].includes(deviceInfo.software);
     let action = `install Rad Pro ${currentRadProVersion}`;
     if (isCustom) {
       action = "install your custom firmware";
@@ -928,7 +1064,7 @@ Please try one of these compatible browsers:</p>
       deviceInfo = await detectBootloaderDevice();
       if (deviceInfo === null) {
         await openAppPort();
-        deviceInfo = await detectRadProDevice() ?? await detectGQDevice();
+        deviceInfo = await detectRadProDevice() ?? await detectGQDevice() ?? await detectLoaderDevice();
       }
       if (deviceInfo === null) {
         pushError(`We couldn't detect your device.`);
@@ -958,9 +1094,10 @@ Please try one of these compatible browsers:</p>
       }
       if (deviceInfo.hardware.startsWith("GQ ")) {
         pushHTML(`<p>To revert to the original firmware after installing Rad Pro, contact GQ Electronics at <a href="mailto:support@gqelectronicsllc.com">support@gqelectronicsllc.com</a>. Provide your device model and serial number, and request the latest firmware update.</p>`);
-      } else if (deviceInfo.version.startsWith("Rad Pro ")) {
-        if (deviceInfo.version <= "Rad Pro 3.0.1") {
-          pushError(`Unfortunately, the Rad Pro web installer is not compatible with devices running Rad Pro 3.0.1 or earlier. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`, false);
+      } else if (deviceInfo.software === Software.RadPro) {
+        const { lastUnsupportedVersion } = installInfo;
+        if (deviceInfo.version <= `Rad Pro ${lastUnsupportedVersion}`) {
+          pushError(`Unfortunately, the Rad Pro web installer is not compatible with devices running Rad Pro ${lastUnsupportedVersion} or earlier. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`, false);
           return;
         }
       }
@@ -1014,7 +1151,9 @@ Please try one of these compatible browsers:</p>
         return;
       }
       firmware = firmware.subarray(0, installInfo.flashSize);
-      if (deviceInfo.software !== Software.SystemBootloader) {
+      if (deviceInfo.software === Software.RadPro && installInfo.usesLoader) {
+        await startLoader(deviceInfo.hardware);
+      } else if (deviceInfo.software === Software.RadPro || deviceInfo.software === Software.GQ) {
         if (deviceInfo.software === Software.RadPro) {
           await startRadProBootloader();
         } else {
@@ -1036,7 +1175,7 @@ Please try one of these compatible browsers:</p>
           onErased
         );
       }
-      await writeFirmware(firmware, pushProgress("Flashing firmware"));
+      await writeFirmware(installInfo, firmware, pushProgress("Flashing firmware"));
       pushHTML(`<p>Restarting device...</p>`);
       setCurrentOp("restartDevice");
       if (deviceInfo.hardware.startsWith("GQ ")) {

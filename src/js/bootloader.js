@@ -7,8 +7,9 @@ import { InvalidResponseError, TimeoutError, getHexString } from './utils.js';
 
 const syncTimeout = 50;
 const requestTimeout = 50;
-const readTimeout = 100;
-const writeTimeout = 200;
+// A block takes 150 ms at 19200 baud
+const readTimeout = 500;
+const writeTimeout = 500;
 const erasePageTimeout = 800;
 const eraseAllTimeout = 24000;
 
@@ -60,16 +61,17 @@ export async function syncBootloader() {
     }
 }
 
-async function getProductId() {
+// Returns the product ID, or the name of the device if it runs a loader
+export async function getId() {
     await sendCommand(0x02);
     const [count] = await receiveData(1, requestTimeout);
     const data = await receiveData(count + 1, readTimeout);
     await receiveAck();
 
-    return (data[0] << 8) | data[1];
+    return data;
 }
 
-async function readMemory(address, count) {
+export async function readMemory(address, count) {
     await sendCommand(0x11);
     await sendAddress(address);
     await send([count - 1]);
@@ -111,9 +113,12 @@ export async function detectBootloaderDevice() {
 
     let productId;
     try {
-        productId = await getProductId();
+        const id = await getId();
+        productId = (id[0] << 8) | id[1];
     } catch (error) {
-        if (!(error instanceof TimeoutError)) {
+        // Other programs may answer something else
+        if (!(error instanceof InvalidResponseError) &&
+            !(error instanceof TimeoutError)) {
             throw error;
         }
 

@@ -22,6 +22,9 @@ export async function openPort(baudRate, parity) {
         await sleep(10); // Fix CP210x issues
     }
 
+    // What was received at another speed
+    receivedData = [];
+
     await port.open({ baudRate, dataBits: 8, parity, stopBits: 1 });
 }
 
@@ -39,8 +42,11 @@ export async function sendData(data) {
     log('sendData: ' + getHexString(data));
 
     const writer = port.writable.getWriter();
-    await writer.write(Uint8Array.from(data));
-    writer.releaseLock();
+    try {
+        await writer.write(Uint8Array.from(data));
+    } finally {
+        writer.releaseLock();
+    }
 }
 
 export async function receiveData(count, timeoutMs) {
