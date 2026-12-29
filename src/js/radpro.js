@@ -62,14 +62,13 @@ export async function startRadProBootloader() {
 }
 
 export async function syncRadProDateAndTime() {
-    const date = new Date();
-
     if (await requestOK('GET devicePower') === '0') {
         await requestOK('SET devicePower 1');
     }
 
     await sleep(2000);
 
+    const date = new Date();
     await requestOK(`SET deviceTimeZone ${Math.floor(-date.getTimezoneOffset() / 60)}`);
     await requestOK(`SET deviceTime ${Math.floor(date.getTime() / 1000)}`);
 }

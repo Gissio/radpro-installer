@@ -820,11 +820,11 @@ option:checked {
     await requestOK("START bootloader");
   }
   async function syncRadProDateAndTime() {
-    const date = /* @__PURE__ */ new Date();
     if (await requestOK("GET devicePower") === "0") {
       await requestOK("SET devicePower 1");
     }
     await sleep(2e3);
+    const date = /* @__PURE__ */ new Date();
     await requestOK(`SET deviceTimeZone ${Math.floor(-date.getTimezoneOffset() / 60)}`);
     await requestOK(`SET deviceTime ${Math.floor(date.getTime() / 1e3)}`);
   }

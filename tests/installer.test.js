@@ -47,7 +47,7 @@ for (const name of installs) {
         assert.deepEqual(counter.flash.slice(0, firmware.length), firmware);
         assert.doesNotMatch(browser.html, /could not be set/);
         assert.ok(counter.requests.includes('SET deviceTimeZone 2'));
-        assert.ok(counter.requests.includes('SET deviceTime 1767323045'));
+        assert.ok(Math.abs(counter.clockError) <= 1);
     });
 }
 

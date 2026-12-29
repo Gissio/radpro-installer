@@ -153,6 +153,10 @@ export class Counter {
 
             return 'OK\r\n';
         } else if (request.startsWith('SET ')) {
+            if (request.startsWith('SET deviceTime ')) {
+                this.clockError = Date.parse('2026-01-02T03:04:05Z') / 1000 + this.getTime() / 1000 - request.split(' ')[2];
+            }
+
             return 'OK\r\n';
         }
 
@@ -448,15 +452,16 @@ class Clock {
     }
 }
 
-class FixedDate extends Date {
+// Date of the simulated clock, which starts at a fixed time
+const getDateClass = clock => class extends Date {
     constructor() {
-        super('2026-01-02T03:04:05Z');
+        super(Date.parse('2026-01-02T03:04:05Z') + clock.now);
     }
 
     getTimezoneOffset() {
         return -120;
     }
-}
+};
 
 class Element {
     style = {};
@@ -523,7 +528,7 @@ export class Browser {
         }
 
         this.context = vm.createContext({
-            DataView, Date: FixedDate, DOMException, TextDecoder, TextEncoder, URL, URLSearchParams, Uint8Array,
+            DataView, Date: getDateClass(this.clock), DOMException, TextDecoder, TextEncoder, URL, URLSearchParams, Uint8Array,
             console: { log() { } },
             document,
             navigator,
