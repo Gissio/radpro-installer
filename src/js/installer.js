@@ -13,7 +13,7 @@ export async function downloadFirmware(env, languageCode) {
     sendInstallAnalytics(path, false);
 
     const baseUrl = window.location.href;
-    const url = new URL(`${env}/firmware/${path}`, baseUrl);
+    const url = new URL(`firmware/${env}/${path}`, baseUrl);
     const response = await fetch(url);
 
     if (!response.ok) {

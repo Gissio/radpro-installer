@@ -5,9 +5,10 @@
 // License: MIT
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
+import { currentRadProVersion, installInfos, languageNameFromCode } from '../src/js/devices.js';
 import { firmware, runScenario, scenarios } from './scenarios.js';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -52,6 +53,19 @@ test('A factory reset erases the data', async () => {
     const { counter } = await run('FS-5000 factory reset');
 
     assert.ok(counter.flash.slice(firmware.length).every(value => value === 0xff));
+});
+
+test('The firmware folder has the current version', () => {
+    for (const { env } of Object.values(installInfos)) {
+        if (env === undefined) {
+            continue;
+        }
+
+        const expected = Object.keys(languageNameFromCode)
+            .map(languageCode => `radpro-${env}-${languageCode}-${currentRadProVersion}.bin`);
+        const files = readdirSync(new URL(`../firmware/${env}`, import.meta.url));
+        assert.deepEqual(files.sort(), expected.sort());
+    }
 });
 
 const messages = {

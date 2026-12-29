@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node build.js",
     "check": "node build.js --check",
+    "firmware": "node firmware.js",
     "test": "node --test"
   },
   "devDependencies": {

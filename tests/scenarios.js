@@ -4,6 +4,8 @@
 //
 // License: MIT
 
+import { existsSync } from 'node:fs';
+
 import { Browser, Counter } from './simulator.js';
 
 export const devices = {
@@ -54,7 +56,7 @@ export const scenarios = {
 // Runs a scenario; returns the browser and the counter
 export async function runScenario(page, { counter: options, after, slow, factoryReset, custom, missing, serial, language, file = firmware }) {
     const counter = options && new Counter(options);
-    const browser = new Browser(page, counter, { serial, language, download: () => missing ? null : firmware });
+    const browser = new Browser(page, counter, { serial, language, download: path => (!missing && existsSync(new URL('../' + path, import.meta.url))) ? firmware : null });
 
     if (serial !== false) {
         browser.elements.slowBaudRateInput.checked = !!slow;
