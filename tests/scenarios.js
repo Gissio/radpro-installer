@@ -179,6 +179,7 @@ export const scenarios = {
     'FNIRSI GC-01 too old': { counter: { ...gc01, version: '3.1.1/en' } },
     'FNIRSI GC-03 update': { counter: { ...gc01, hardware: 'FNIRSI GC-03' } },
     'FNIRSI GC-03 too old': { counter: { ...radpro, hardware: 'FNIRSI GC-03' } },
+    'UT334A update': { counter: { ...radpro, version: '4.0/en', hardware: 'UNI-T UT334A' } },
     'Unknown Rad Pro device': { counter: { ...radpro, hardware: 'Acme 1' } },
     'GMC-800 update': { counter: { ...devices.gmc800, ...radpro } },
     'GMC-800 installation': { counter: { ...devices.gmc800, ...gq, hardware: 'GMC-800' }, after: devices.gmc800.hardware },

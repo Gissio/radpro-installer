@@ -225,7 +225,7 @@ export const installInfos = {
         flashPageSize: 0x800,
         keys: gmc800Keys,
     },
-    'UNI-T UT334A': {},
+    'UNI-T UT334A': { folder: 'UNI-T UT334A' },
 };
 
 export const keyActions = {

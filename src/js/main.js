@@ -249,14 +249,15 @@ async function step1() {
 
         const installInfo = installInfos[deviceInfo.hardware];
         const { folder, firstSupportedVersion } = installInfo;
+        const instructionsHTML = `<a href="https://github.com/Gissio/radpro/blob/main/docs/devices/${encodeURIComponent(folder)}/install.md">installation instructions</a>`;
         if (firstSupportedVersion && (deviceInfo.software === Software.RadPro) && (deviceInfo.version < `Rad Pro ${firstSupportedVersion}`)) {
-            pushError(`This device can be updated from this page starting with Rad Pro ${firstSupportedVersion}. To install Rad Pro ${currentRadProVersion} for the first time, follow the <a href="https://github.com/Gissio/radpro/blob/main/docs/devices/${encodeURIComponent(folder)}/install.md">installation instructions</a>.`);
+            pushError(`This device can be updated from this page starting with Rad Pro ${firstSupportedVersion}. To install Rad Pro ${currentRadProVersion} for the first time, follow the ${instructionsHTML}.`);
 
             return;
         }
 
         if (!('env' in installInfo) || installInfo.disabled) {
-            pushError(`Unfortunately, the Rad Pro web installer is not compatible with this device. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`);
+            pushError(`The web installer can't update this device yet. To update it, follow the ${instructionsHTML}.`);
 
             return;
         }
