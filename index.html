@@ -328,6 +328,7 @@ option:checked {
       power: "Hold Power",
       displayOff: "Press Power",
       lock: "Hold Play/Pause + Power",
+      view: "Press Up / Down",
       secondary: "Press Play/Pause",
       reset: "Hold Play/Pause",
       pulseSound: "Hold Menu/OK",
@@ -349,6 +350,7 @@ option:checked {
       power: "Hold OK",
       displayOff: "Press OK",
       lock: "Hold Left + OK",
+      view: "Press Up / Down",
       secondary: "Press Left",
       reset: "Hold Left",
       pulseSound: "Hold Right",
@@ -361,7 +363,9 @@ option:checked {
     back: "Press Back",
     power: "Hold Power",
     lock: "Hold Back + Power",
-    secondary: "Press Back",
+    view: "Press Up",
+    secondary: "Press Down",
+    displayOff: "Press Back",
     reset: "Hold Back",
     play: "Hold Up",
     pulseSound: "Hold Down",
@@ -386,10 +390,11 @@ option:checked {
         back: "Press Back",
         power: "Hold OK",
         lock: "Hold Back + OK",
+        view: "Press Up / Down",
         secondary: "Press Back",
+        displayOff: "Press OK",
         reset: "Hold Back",
-        play: "Hold Right",
-        pulseSound: "Press OK",
+        pulseSound: "Hold Right",
         random: "Press Right"
       }
     },
@@ -408,7 +413,8 @@ option:checked {
         back: "Short Hold Mode",
         power: "Long Hold Set",
         lock: "Long Hold Mode + Set",
-        secondary: "Press Mode",
+        view: "Press Mode",
+        secondary: "Press Set",
         reset: "Long Hold Mode",
         random: "Short Hold Set"
       }
@@ -425,14 +431,15 @@ option:checked {
       selectTube: true,
       keys: {
         move: "Press Up / Down",
-        select: "Short Hold Down",
+        select: "Press OK or Short Hold Down",
         back: "Short Hold Up",
         power: "Long Hold OK",
         lock: "Long Hold Up + OK",
-        secondary: "Short Hold Up",
+        view: "Press Up",
+        secondary: "Press Down",
         reset: "Long Hold Up",
         pulseSound: "Long Hold Up + Down",
-        random: "Short Hold Down"
+        random: "Press OK or Short Hold Down"
       }
     },
     "FNIRSI GC-01 (CH32F103C8)": { env: "fnirsi-gc01_ch32f103r8", flashSize: 65536, ...gc01 },
@@ -456,6 +463,7 @@ option:checked {
         power: "Hold Power",
         displayOff: "Press Power",
         lock: "Hold Back + Power",
+        view: "Rotate the knob",
         secondary: "Press Back",
         reset: "Hold Back",
         pulseSound: "Hold OK",
@@ -487,19 +495,20 @@ option:checked {
   };
   var keyActions = {
     "Navigation": {
-      move: "Change measurement mode / navigate menus",
-      select: "Select / open settings",
+      move: "Navigate menus",
+      select: "Select / open the app list",
       back: "Go back"
     },
     "System": {
       power: "Power on/off",
-      displayOff: "Turn off display",
       lock: "Toggle lock mode"
     },
-    "Measurement View": {
+    "Measurement screen": {
+      view: "Change view",
       secondary: "Switch secondary display",
-      reset: "Reset measurement / dismiss alerts",
-      play: "Voice play current measurement",
+      displayOff: "Turn off display",
+      reset: "Reset measurement / dismiss alerts (in any app)",
+      play: "Read the measurement aloud",
       pulseSound: "Toggle pulse sound"
     },
     "Random generator": {
