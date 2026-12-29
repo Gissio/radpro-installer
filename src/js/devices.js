@@ -80,18 +80,6 @@ export const installInfos = {
 <li><b>Short Hold Set:</b> Restart random generator</li>
 </ul>
 
-<ul>
-<li><b>Power on/off:</b> Press and long hold the Set/Power key.</li>
-<li><b>Switch measurement mode:</b> Press the Mode key.</li>
-<li><b>Switch secondary measurement view:</b> Press the Set/Power key.</li>
-<li><b>Reset measurement/dismiss alert:</b> Press and long hold the Mode key..</li>
-<li><b>Access settings:</b> Press and short hold the Set/Power key.</li>
-<li><b>Navigate options:</b> Use the Mode or Set/Power key.</li>
-<li><b>Select option:</b> Press and short hold the Set/Power key.</li>
-<li><b>Go back:</b> Press and short hold the Mode key.</li>
-<li><b>Toggle lock mode:</b> Press and long hold both the Set/Power and Mode keys.</li>
-</ul>
-
 <p>After installation:</p>
 
 <ul>
