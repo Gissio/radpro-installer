@@ -173,6 +173,7 @@ export const scenarios = {
     },
     'FS2011 wrong writes, retried': { counter: { ...fs2011, fail: failAt(0x31, [4, 20, 41], 'wrong') }, custom: fs2011Firmware },
     'FS2011 always writes wrong': { counter: { ...fs2011, fail: (c, n) => c === 0x31 ? 'wrong' : null }, custom: fs2011Firmware },
+    'FS2011 without a file': { counter: { ...fs2011, version: '4.0beta1/en' } },
     'FS2011 too old': { counter: { ...fs2011, version: '3.2/en' } },
     'FNIRSI GC-01 update': { counter: gc01 },
     'FNIRSI GC-01 too old': { counter: { ...gc01, version: '3.1.1/en' } },

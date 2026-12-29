@@ -63,6 +63,21 @@ const gmc800Keys = {
     random: 'Press Power',
 };
 
+// Rad Pro 3
+const gmc800Keys3 = {
+    move: 'Press Up / Down',
+    selectSettings: 'Press Power',
+    back: 'Press Back',
+    power: 'Hold Power',
+    lock: 'Hold Back + Power',
+    view: 'Press Up / Down',
+    secondary: 'Press Back',
+    resetMeasurement: 'Hold Back',
+    play: 'Hold Up',
+    pulseSound: 'Hold Down',
+    random: 'Press Power',
+};
+
 // Devices without env can't be updated with the web installer. Disabled devices
 // can't be updated yet: their loader has not been tested on a device.
 //
@@ -74,6 +89,7 @@ const gmc800Keys = {
 // firmwareOffset: where the firmware starts, after the manufacturer's bootloader
 // writesEmptyBlocks: whether erased flash memory does not read as 0xff
 // keys: how to start each action of keyActions
+// keys3: the same for Rad Pro 3, if it can be installed
 export const installInfos = {
     'FS2011 (STM32F051C8)': { env: 'fs2011-stm32f051c8', ...fs2011 },
     'FS2011 (GD32F150C8)': { env: 'fs2011-gd32f150c8', ...fs2011 },
@@ -147,6 +163,19 @@ export const installInfos = {
             pulseSound: 'Long Hold Up + Down',
             random: 'Press OK or Short Hold Down',
         },
+        keys3: {
+            move: 'Press Up / Down',
+            selectSettings: 'Short Hold Down',
+            selectItem: 'Press OK',
+            back: 'Short Hold Up',
+            power: 'Long Hold OK',
+            lock: 'Long Hold Up + OK',
+            view: 'Press Up / Down',
+            secondary: 'Press OK',
+            resetMeasurement: 'Long Hold Up',
+            pulseSound: 'Long Hold Up + Down',
+            random: 'Short Hold Down',
+        },
     },
     'FNIRSI GC-01 (CH32F103C8)': { env: 'fnirsi-gc01_ch32f103r8', flashSize: 0x10000, ...gc01 },
     'FNIRSI GC-01 (APM32F103CB)': { env: 'fnirsi-gc01_apm32f103rb', flashSize: 0x20000, ...gc01 },
@@ -184,6 +213,7 @@ export const installInfos = {
         flashPageSize: 0x800,
         extendedErase: false,
         keys: gmc800Keys,
+        keys3: gmc800Keys3,
     },
     'GQ GMC-800V2': {
         env: 'gq-gmc800v2',
@@ -204,6 +234,7 @@ export const keyActions = {
     'Navigation': {
         move: 'Navigate menus',
         select: 'Select / open the app list',
+        selectSettings: 'Select / open settings',
         selectItem: 'Select (in menus)',
         back: 'Go back',
     },
@@ -216,6 +247,7 @@ export const keyActions = {
         secondary: 'Switch secondary display',
         displayOff: 'Turn off display',
         reset: 'Reset measurement / dismiss alerts (in any app)',
+        resetMeasurement: 'Reset measurement / dismiss alerts',
         play: 'Read the measurement aloud',
         pulseSound: 'Toggle pulse sound',
     },
@@ -265,10 +297,14 @@ export const Software = {
     GQ: 'GQ',
 };
 
-// Returns the devices whose firmware is published in the current version
+// Returns whether the firmware of a device is published in the current version
+export function isPublished({ env, firstSupportedVersion = '' }) {
+    return Boolean(env) && (currentRadProVersion >= firstSupportedVersion);
+}
+
 export function getPublishedEnvs() {
     return Object.values(installInfos)
-        .filter(({ env, firstSupportedVersion = '' }) => env && (currentRadProVersion >= firstSupportedVersion))
+        .filter(isPublished)
         .map(({ env }) => env);
 }
 

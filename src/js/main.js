@@ -1,6 +1,6 @@
 import { sendDetectAnalytics, sendInstallAnalytics, sendSuccessAnalytics, setCurrentOp } from './analytics.js';
 import { detectBootloaderDevice, startApp, syncBootloader, unprotectReadout } from './bootloader.js';
-import { Software, currentRadProVersion, installInfos, isOriginalGMC800V2 } from './devices.js';
+import { Software, currentRadProVersion, installInfos, isOriginalGMC800V2, isPublished } from './devices.js';
 import { detectGQDevice, resetGQDevice, startGQBootloader } from './gq.js';
 import { checkFirmware, downloadFirmware, eraseFirmware, flashBase, readOldSettings, writeFirmware, writeNewSettings } from './installer.js';
 import { detectLoaderDevice, reconnectTimeout, startLoader } from './loaders.js';
@@ -81,6 +81,7 @@ function updateOptions() {
     }
 
     const isCustom = (customFirmware !== null);
+    const canInstall = isCustom || isPublished(installInfos[deviceInfo.hardware]);
     // Loaders are only started by Rad Pro
     const isRadPro = [Software.RadPro, Software.Loader].includes(deviceInfo.software);
 
@@ -91,9 +92,12 @@ function updateOptions() {
         const isCurrent = (deviceInfo.version === `Rad Pro ${currentRadProVersion}`);
         action = `${isCurrent ? 'reinstall' : 'update to'} Rad Pro ${currentRadProVersion}`;
     }
-    element('step2InstructionsP').innerText = `Now, select your preferred options to ${action}:`;
+    element('step2InstructionsP').innerText = canInstall ?
+        `Now, select your preferred options to ${action}:` :
+        `Rad Pro ${currentRadProVersion} is not available for this device here. To install another version, drag its firmware file to this page.`;
+    element('step2Button').disabled = !canInstall;
 
-    element('defaultFirmwareP').style.display = isCustom ? 'none' : '';
+    element('defaultFirmwareP').style.display = (isCustom || !canInstall) ? 'none' : '';
     showCustomFirmwareName('custom');
 
     // The memory of other firmwares is always erased
@@ -395,7 +399,7 @@ async function step2() {
 
         pushHTML(`<h2>Step 4: Configure Your Device</h2>
 
-${getInstructionsHTML(deviceInfo.hardware)}
+${getInstructionsHTML(deviceInfo.hardware, firmware)}
 
 <h2>Step 5: Final Steps</h2>
 

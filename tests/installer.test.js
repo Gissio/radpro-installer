@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 
 import { currentRadProVersion, getPublishedEnvs, languageNameFromCode } from '../src/js/devices.js';
-import { customFirmwares, devices, gc01, getTestFirmware, runScenario, scenarios } from './scenarios.js';
+import { customFirmwares, devices, gc01, getFirmware, getTestFirmware, runScenario, scenarios } from './scenarios.js';
 
 const page = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
@@ -118,6 +118,30 @@ test('A wrong custom firmware can be replaced', async () => {
     assert.match(browser.html, /Your custom firmware has been installed/);
     assert.equal(browser.elements.customFirmwareSpan.text, 'signed.bin');
     assert.deepEqual(counter.flash.slice(0, file.length), file);
+});
+
+test('A version that is not published for a device is not offered', async () => {
+    const { browser, counter } = await run('FS2011 without a file');
+
+    if (!getPublishedEnvs().includes('fs2011-stm32f051c8')) {
+        assert.ok(browser.elements.step2Button.disabled);
+        assert.match(browser.elements.step2InstructionsP.text, /is not available for this device here/);
+        assert.doesNotMatch(browser.html, /Step 3: |>Error</);
+        assert.ok(isUnchanged(counter));
+    }
+});
+
+test('The controls are those of the installed version', async () => {
+    const fs5000 = { hardware: 'Bosean FS-5000', size: 0xd000 };
+    const old = (await runCustom(getFirmware('bosean-fs5000'))).browser.html;
+    const current = (await runCustom(getTestFirmware(fs5000.hardware, fs5000.size, 0x800))).browser.html;
+
+    if (currentRadProVersion < '4.0') {
+        assert.match(old, /open settings/);
+        assert.doesNotMatch(old, /app list|in any app|Turn off display/);
+    }
+    assert.match(current, /open the app list/);
+    assert.doesNotMatch(current, /open settings/);
 });
 
 test('A damaged download is not installed', async () => {

@@ -372,6 +372,19 @@ option:checked {
     pulseSound: "Hold Down",
     random: "Press Power"
   };
+  var gmc800Keys3 = {
+    move: "Press Up / Down",
+    selectSettings: "Press Power",
+    back: "Press Back",
+    power: "Hold Power",
+    lock: "Hold Back + Power",
+    view: "Press Up / Down",
+    secondary: "Press Back",
+    resetMeasurement: "Hold Back",
+    play: "Hold Up",
+    pulseSound: "Hold Down",
+    random: "Press Power"
+  };
   var installInfos = {
     "FS2011 (STM32F051C8)": { env: "fs2011-stm32f051c8", ...fs2011 },
     "FS2011 (GD32F150C8)": { env: "fs2011-gd32f150c8", ...fs2011 },
@@ -444,6 +457,19 @@ option:checked {
         reset: "Long Hold Up",
         pulseSound: "Long Hold Up + Down",
         random: "Press OK or Short Hold Down"
+      },
+      keys3: {
+        move: "Press Up / Down",
+        selectSettings: "Short Hold Down",
+        selectItem: "Press OK",
+        back: "Short Hold Up",
+        power: "Long Hold OK",
+        lock: "Long Hold Up + OK",
+        view: "Press Up / Down",
+        secondary: "Press OK",
+        resetMeasurement: "Long Hold Up",
+        pulseSound: "Long Hold Up + Down",
+        random: "Short Hold Down"
       }
     },
     "FNIRSI GC-01 (CH32F103C8)": { env: "fnirsi-gc01_ch32f103r8", flashSize: 65536, ...gc01 },
@@ -481,7 +507,8 @@ option:checked {
       flashSize: 262144,
       flashPageSize: 2048,
       extendedErase: false,
-      keys: gmc800Keys
+      keys: gmc800Keys,
+      keys3: gmc800Keys3
     },
     "GQ GMC-800V2": {
       env: "gq-gmc800v2",
@@ -501,6 +528,7 @@ option:checked {
     "Navigation": {
       move: "Navigate menus",
       select: "Select / open the app list",
+      selectSettings: "Select / open settings",
       selectItem: "Select (in menus)",
       back: "Go back"
     },
@@ -513,6 +541,7 @@ option:checked {
       secondary: "Switch secondary display",
       displayOff: "Turn off display",
       reset: "Reset measurement / dismiss alerts (in any app)",
+      resetMeasurement: "Reset measurement / dismiss alerts",
       play: "Read the measurement aloud",
       pulseSound: "Toggle pulse sound"
     },
@@ -559,6 +588,9 @@ option:checked {
     RadPro: "Rad Pro",
     GQ: "GQ"
   };
+  function isPublished({ env, firstSupportedVersion = "" }) {
+    return Boolean(env) && currentRadProVersion >= firstSupportedVersion;
+  }
   function getDefaultLanguageCode() {
     const languageCode = (navigator.language ?? "").slice(0, 2).toLowerCase();
     if (languageCode === "zh") {
@@ -1405,8 +1437,10 @@ option:checked {
     const options = Object.entries(languageNameFromCode).sort(([, a], [, b]) => a.localeCompare(b)).map(([code, name]) => `<option value="${code}"${code === selectedCode ? " selected" : ""}>${name}</option>`);
     return `<select id="languageCode">${options.join("")}</select>`;
   }
-  function getInstructionsHTML(hardware) {
-    const { keys, selectTube } = installInfos[hardware];
+  function getInstructionsHTML(hardware, firmware) {
+    const { keys: currentKeys, keys3, selectTube } = installInfos[hardware];
+    const isRadPro3 = new TextDecoder("latin1").decode(firmware).includes(";Rad Pro 3.");
+    const keys = isRadPro3 && keys3 || currentKeys;
     const sections = Object.entries(keyActions).map(([title, actions]) => {
       const items = Object.entries(actions).filter(([action]) => action in keys).map(([action, description]) => `<li><b>${keys[action]}:</b> ${description}</li>`);
       return `<p><b>${title}</b></p>
@@ -1501,6 +1535,7 @@ ${sections.join("\n")}`;
       return;
     }
     const isCustom = customFirmware !== null;
+    const canInstall = isCustom || isPublished(installInfos[deviceInfo.hardware]);
     const isRadPro = [Software.RadPro, Software.Loader].includes(deviceInfo.software);
     let action = `install Rad Pro ${currentRadProVersion}`;
     if (isCustom) {
@@ -1509,8 +1544,9 @@ ${sections.join("\n")}`;
       const isCurrent = deviceInfo.version === `Rad Pro ${currentRadProVersion}`;
       action = `${isCurrent ? "reinstall" : "update to"} Rad Pro ${currentRadProVersion}`;
     }
-    element("step2InstructionsP").innerText = `Now, select your preferred options to ${action}:`;
-    element("defaultFirmwareP").style.display = isCustom ? "none" : "";
+    element("step2InstructionsP").innerText = canInstall ? `Now, select your preferred options to ${action}:` : `Rad Pro ${currentRadProVersion} is not available for this device here. To install another version, drag its firmware file to this page.`;
+    element("step2Button").disabled = !canInstall;
+    element("defaultFirmwareP").style.display = isCustom || !canInstall ? "none" : "";
     showCustomFirmwareName("custom");
     const canKeepData = isCustom || isRadPro;
     element("factoryResetP").style.display = canKeepData ? "" : "none";
@@ -1724,7 +1760,7 @@ Please try one of these compatible browsers:</p>
       sendSuccessAnalytics();
       pushHTML(`<h2>Step 4: Configure Your Device</h2>
 
-${getInstructionsHTML(deviceInfo.hardware)}
+${getInstructionsHTML(deviceInfo.hardware, firmware)}
 
 <h2>Step 5: Final Steps</h2>
 

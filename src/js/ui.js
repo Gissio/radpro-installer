@@ -46,8 +46,10 @@ export function getLanguagesHTML(selectedCode) {
     return `<select id="languageCode">${options.join('')}</select>`;
 }
 
-export function getInstructionsHTML(hardware) {
-    const { keys, selectTube } = installInfos[hardware];
+export function getInstructionsHTML(hardware, firmware) {
+    const { keys: currentKeys, keys3, selectTube } = installInfos[hardware];
+    const isRadPro3 = new TextDecoder('latin1').decode(firmware).includes(';Rad Pro 3.');
+    const keys = (isRadPro3 && keys3) || currentKeys;
 
     const sections = Object.entries(keyActions).map(([title, actions]) => {
         const items = Object.entries(actions)
