@@ -238,6 +238,140 @@ test('FNIRSI GC-01 that does not reconnect', async () => {
     assert.ok(counter.flash.every(value => value === 0x55));
 });
 
+// Conversion of the settings: the same state, as compiled with the settings.h of
+// each version, after another one
+
+const states = {
+    '3.0.2': '8033e101c005d90120bf020020bf02000a3a62080691cc080030340529050000',
+    '3.2': '8033e101c005d90120bf020020bf02000aa0110d6400c4005f460060680a4859',
+    '4.0': '8033e101c005d90120bf020020bf02000a2044346400c4005f460060680a4851',
+};
+
+function getSettingsPage(version) {
+    const page = Buffer.alloc(0x800, 0xff);
+    const state = Buffer.from(states[version], 'hex');
+    if (version !== '4.0') {
+        page.set(state);
+        page[0] ^= 1;
+        page.set(state, state.length);
+        page.write((version === '3.2') ? 'RadPro31' : '', 0x7f8);
+    } else {
+        page.set(state);
+        page.write('RadPro32', 0x7f8);
+    }
+
+    return new Uint8Array(page);
+}
+
+function getHeader(version, address) {
+    const header = Buffer.alloc(8);
+    if (version === '3.0.2') {
+        header.write('RADP');
+        header.writeUInt32LE(0x20002bbc, 4);
+    } else {
+        header.writeUInt32LE(address);
+        header.writeUInt32LE(0x800, 4);
+    }
+
+    return [0x08000020, new Uint8Array(header)];
+}
+
+const getFirmware40 = (hardware, size) => getTestFirmware(hardware, size, 0x800, 0, 'RadPro32');
+
+const convert = (device, version, languageCode, address, size, options = {}) => runScenario(page, {
+    counter: {
+        ...devices[device], software: 'radpro', version: `${version}/${languageCode}`,
+        initialFlash: [getHeader(version, address), [address, getSettingsPage(version)]], ...options.counter
+    },
+    custom: getFirmware40(devices[device].hardware, size), ...options.scenario
+});
+
+const getPage = (counter, address) => counter.flash.slice(address - 0x08000000, address - 0x08000000 + 0x800);
+
+for (const [device, version, languageCode, address, size] of [
+    ['fs5000', '3.0.2', 'en', 0x0800d800, 0xd000],
+    ['fs5000', '3.0.2', 'ru', 0x0800f000, 0xe000],
+    ['fs5000', '3.0.2', 'ja', 0x08014000, 0x14000],
+    ['fs5000', '3.2', 'en', 0x0800d000, 0xd000],
+    ['gmc800', '3.2', 'en', 0x0800d000, 0xd000],
+    ['gmc800', '3.2', 'ja', 0x08014000, 0x14000],
+    // Another language
+    ['fs5000', '3.2', 'en', 0x0800d000, 0x14000],
+    ['gmc800', '3.2', 'ja', 0x08014000, 0xd000],
+    ['gmc800', '4.0', 'ja', 0x08014000, 0xd000],
+]) {
+    test(`Converts the settings: ${device} ${version}/${languageCode}, to 0x${size.toString(16)}`, async () => {
+        const { browser, counter, firmware } = await convert(device, version, languageCode, address, size);
+
+        assert.match(browser.html, /<h2>Step 5: /);
+        assert.deepEqual(counter.flash.slice(0, size), firmware);
+        assert.deepEqual(getPage(counter, 0x08000000 + size), getSettingsPage('4.0'));
+
+        // The data log is not touched
+        const end = Math.max(size, address - 0x08000000) + 0x800;
+        assert.ok(counter.flash.slice(end).every(value => value === 0x55));
+    });
+}
+
+test('Settings of the same version are not touched', async () => {
+    const { counter } = await convert('gmc800', '4.0', 'en', 0x0800d000, 0xd000);
+
+    assert.deepEqual(getPage(counter, 0x0800d000), getSettingsPage('4.0'));
+    assert.ok(!counter.erasedPages.includes(0xd000 / 0x800));
+});
+
+test('Settings are not converted for an older firmware', async () => {
+    const { counter } = await convert('gmc800', '3.2', 'en', 0x0800d000, 0xd000,
+        { scenario: { custom: getTestFirmware('GQ GMC-800', 0xd000, 0x800) } });
+
+    assert.deepEqual(getPage(counter, 0x0800d000), getSettingsPage('3.2'));
+});
+
+test('A factory reset does not keep the settings', async () => {
+    const { counter } = await convert('gmc800', '3.2', 'en', 0x0800d000, 0xd000, { scenario: { factoryReset: true } });
+
+    assert.ok(getPage(counter, 0x0800d000).every(value => value === 0xff));
+});
+
+test('Settings that can not be recognized are not touched', async () => {
+    // Without a page ID, and without valid states
+    for (const data of [new Uint8Array(0x800).fill(0x33), new Uint8Array(0x800).fill(0xff, 0, 0x7f8)]) {
+        const { counter } = await convert('gmc800', '3.2', 'en', 0x0800d000, 0xd000,
+            { counter: { initialFlash: [getHeader('3.2', 0x0800d000), [0x0800d000, data]] } });
+
+        assert.deepEqual(getPage(counter, 0x0800d000), data);
+    }
+});
+
+test('A file with its own settings keeps them', async () => {
+    const custom = new Uint8Array(0x14000).fill(0x66);
+    custom.set(getFirmware40('GQ GMC-800', 0xd000));
+    const { counter } = await convert('gmc800', '3.2', 'en', 0x0800d000, 0xd000, { scenario: { custom } });
+
+    assert.deepEqual(counter.flash.slice(0, custom.length), custom);
+});
+
+// While erasing, after erasing the settings, while writing and at the end
+for (const [command, count] of [[0x43, 2], [0x43, 20], [0x31, 3], [0x31, 40], [0x31, 145]]) {
+    test(`Settings after an interruption at command 0x${command.toString(16)} number ${count}`, async () => {
+        const fail = (c, n) => (c === command && n === count) ? 'unplugged' : null;
+        const { browser, counter, firmware } = await convert('gmc800', '3.2', 'en', 0x0800d000, 0xd000, { counter: { fail } });
+        assert.match(browser.html, />Error</);
+
+        const again = await runScenario(page, { runningCounter: counter, custom: firmware });
+        assert.match(again.browser.html, /<h2>Step 5: /);
+        assert.deepEqual(counter.flash.slice(0, firmware.length), firmware);
+        assert.deepEqual(getPage(counter, 0x0800d000), getSettingsPage('4.0'));
+    });
+}
+
+test('Settings with failures, retried', async () => {
+    const fail = (c, n) => (c === 0x11 && n === 4) || (c === 0x43 && n === 27) ? 'nack' : (c === 0x31 && n === 2) ? 'wrong' : null;
+    const { counter } = await convert('gmc800', '3.2', 'en', 0x0800d000, 0xd000, { counter: { fail } });
+
+    assert.deepEqual(getPage(counter, 0x0800d000), getSettingsPage('4.0'));
+});
+
 const messages = {
     'FNIRSI GC-01 update': /web installer is not compatible with this device/,
     'FNIRSI GC-01 too old': /starting with Rad Pro 4\.0\. .*devices\/FNIRSI%20GC-01\/install\.md/,

@@ -2,7 +2,8 @@
 
 import { sendInstallAnalytics, setCurrentOp } from './analytics.js';
 import { erasePage, readMemory, writeMemory } from './bootloader.js';
-import { currentRadProVersion, installInfos } from './devices.js';
+import { Software, currentRadProVersion, installInfos } from './devices.js';
+import { currentFormat, getFormat, readSettings, readSettings30, writeSettings } from './settings.js';
 import { FirmwareError, InvalidResponseError, TimeoutError, sleep } from './utils.js';
 
 export async function downloadFirmware(env, languageCode) {
@@ -108,6 +109,86 @@ export async function eraseFirmware({ flashSize, flashPageSize, firmwareOffset =
 
         onProgress((page + 1) / pageNum);
     }
+}
+
+// Settings, dose and tube life
+//
+// They are in the page after the firmware. Their format changes with the version,
+// and their address with the version and the language.
+
+// Address of the settings of a firmware from 3.1 on, or null
+function getSettingsAddress(data, { flashSize, flashPageSize, firmwareOffset = 0 }) {
+    const view = new DataView(data.buffer, data.byteOffset);
+    const address = view.getUint32(0x20, true);
+    const offset = address - flashBase;
+
+    return (offset > firmwareOffset) && (offset < flashSize) && (offset % flashPageSize === 0) &&
+        (view.getUint32(0x24, true) === flashPageSize) ? address : null;
+}
+
+// Address of the settings of Rad Pro 3.0 on the Bosean FS-5000
+function getSettingsAddress30(languageCode) {
+    if (['ja', 'ko', 'zh_CN'].includes(languageCode)) {
+        return flashBase + 0x14000;
+    } else if (['bg', 'el', 'ru', 'uk', 'vi'].includes(languageCode)) {
+        return flashBase + 0xf000;
+    }
+
+    return flashBase + 0xd800;
+}
+
+async function readBlocks(address, size) {
+    const data = new Uint8Array(size);
+    for (let offset = 0; offset < size; offset += blockSize) {
+        data.set(await retry(`readSettings (address 0x${(address + offset).toString(16)})`,
+            () => readMemory(address + offset, blockSize),
+            'Failed to read flash memory.'), offset);
+    }
+
+    return data;
+}
+
+// Returns what the new firmware can't read by itself: settings in an older
+// format or at another address. Returns null if there is nothing to convert.
+export async function readOldSettings(installInfo, firmware, { software, version, languageCode }) {
+    const { flashPageSize, firmwareOffset = 0 } = installInfo;
+
+    // A file may include its own settings
+    const newAddress = getSettingsAddress(firmware, installInfo);
+    if (!new TextDecoder('latin1').decode(firmware).includes(currentFormat) ||
+        (flashBase + firmwareOffset + firmware.length > newAddress)) {
+        return null;
+    }
+
+    const installed = await readBlocks(flashBase + firmwareOffset, blockSize);
+    if (software === Software.RadPro && version.startsWith('Rad Pro 3.0') &&
+        new TextDecoder('latin1').decode(installed.subarray(0x20, 0x24)) === 'RADP') {
+        return readSettings30(await readBlocks(getSettingsAddress30(languageCode), flashPageSize));
+    }
+
+    // After an interrupted installation there is no firmware, but the settings
+    // may be where the new firmware expects them
+    const address = getSettingsAddress(installed, installInfo) ?? newAddress;
+    const page = await readBlocks(address, flashPageSize);
+    if ((address === newAddress) && (getFormat(page) === currentFormat)) {
+        return null;
+    }
+
+    return readSettings(page);
+}
+
+// Stores the settings where the new firmware expects them
+export async function writeNewSettings(installInfo, firmware, state) {
+    const { flashPageSize, extendedErase, writesEmptyBlocks } = installInfo;
+    const address = getSettingsAddress(firmware, installInfo);
+    const page = writeSettings(state, flashPageSize);
+
+    await retry('writeNewSettings',
+        async () => {
+            await erasePage((address - flashBase) / flashPageSize, extendedErase);
+            await writePage(address, page, writesEmptyBlocks);
+        },
+        'Failed to write flash memory.');
 }
 
 // Writes an erased page, and reads it back

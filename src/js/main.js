@@ -2,7 +2,7 @@ import { sendDetectAnalytics, sendInstallAnalytics, sendSuccessAnalytics, setCur
 import { detectBootloaderDevice, startApp, syncBootloader, unprotectReadout } from './bootloader.js';
 import { Software, currentRadProVersion, installInfos, isOriginalGMC800V2 } from './devices.js';
 import { detectGQDevice, resetGQDevice, startGQBootloader } from './gq.js';
-import { checkFirmware, downloadFirmware, eraseFirmware, flashBase, writeFirmware } from './installer.js';
+import { checkFirmware, downloadFirmware, eraseFirmware, flashBase, readOldSettings, writeFirmware, writeNewSettings } from './installer.js';
 import { detectLoaderDevice, reconnectTimeout, startLoader } from './loaders.js';
 import { detectRadProDevice, startRadProBootloader, syncRadProDateAndTime } from './radpro.js';
 import { closePort, openPort, requestPort, waitForPort } from './serial.js';
@@ -296,13 +296,21 @@ async function step2() {
             await syncBootloader();
         }
 
+        const factoryReset = document.getElementById('factoryResetInput').checked;
+        const oldSettings = (deviceInfo.readoutProtected || factoryReset) ? null :
+            await readOldSettings(installInfo, firmware, deviceInfo);
+
         const onErased = pushProgress('Erasing flash memory');
         if (deviceInfo.readoutProtected) {
             await unprotectReadout();
             onErased(1);
         } else {
-            await eraseFirmware(installInfo, firmware,
-                document.getElementById('factoryResetInput').checked, onErased);
+            await eraseFirmware(installInfo, firmware, factoryReset, onErased);
+        }
+
+        // Before the firmware: if the installation is interrupted, they are kept
+        if (oldSettings) {
+            await writeNewSettings(installInfo, firmware, oldSettings);
         }
 
         await writeFirmware(installInfo, firmware, pushProgress('Flashing firmware'));

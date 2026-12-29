@@ -86,9 +86,10 @@ const resize = (firmware, length, value) => Uint8Array.from({ length }, (_, i) =
 const notSigned = /not a signed Rad Pro firmware: it has no valid settings address and size at 0x20/;
 
 // Returns a firmware for a device that is not published yet
-export function getTestFirmware(hardware, size, pageSize, offset = 0) {
+export function getTestFirmware(hardware, size, pageSize, offset = 0, format = '') {
     const firmware = Buffer.from(Uint8Array.from({ length: size }, (_, i) => (i * 7 + (i >> 8)) & 0xff));
     firmware.write(`${hardware};Rad Pro 4.0/en`, 0x100);
+    firmware.write(format, 0x200);
     firmware.writeUInt32LE(0x08000000 + offset + size, 0x20);
     firmware.writeUInt32LE(pageSize, 0x24);
     // Empty blocks
