@@ -256,7 +256,7 @@ async function step1() {
             return;
         }
 
-        if (!('env' in installInfo) || installInfo.disabled) {
+        if (!('env' in installInfo)) {
             pushError(`The web installer can't update this device yet. To update it, follow the ${instructionsHTML}.`);
 
             return;

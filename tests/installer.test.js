@@ -120,7 +120,7 @@ test('A wrong custom firmware can be replaced', async () => {
     assert.deepEqual(counter.flash.slice(0, file.length), file);
 });
 
-for (const [name, env] of [['FS2011', 'fs2011-stm32f051c8'], ['FNIRSI GC-01', 'fnirsi-gc01_apm32f103rb']]) {
+for (const [name, env] of [['FS2011', 'fs2011-stm32f051c8'], ['FS-600', 'bosean-fs600'], ['FNIRSI GC-01', 'fnirsi-gc01_apm32f103rb']]) {
     test(`${name}: a version that is not published is not offered`, async () => {
         const { browser, counter } = await run(`${name} without a file`);
 
@@ -216,6 +216,22 @@ test('A slower connection', async () => {
     assert.doesNotMatch((await run('FS2011 always writes wrong')).browser.html, /<a href="\?slow">/);
 });
 
+for (const [hardware, env] of [['Bosean FS-600', 'bosean-fs600'], ['Bosean FS-1000', 'bosean-fs1000']]) {
+    test(`${hardware} update`, async () => {
+        const custom = getTestFirmware(hardware, 0xa000, 0x800);
+        const { browser, counter } = await runScenario(page, {
+            counter: { ...scenarios['FS2011 update'].counter, hardware, flashSize: 0x20000, pageSize: 0x800 }, custom
+        });
+
+        assert.match(browser.html, /<h2>Step 5: /);
+        assert.doesNotMatch(browser.html, />Error</);
+        assert.deepEqual(counter.flash.slice(0, custom.length), custom);
+        assert.ok(counter.flash.slice(custom.length).every(value => value === 0x55));
+        assert.deepEqual(new Uint8Array(counter.loader),
+            new Uint8Array(readFileSync(new URL(`../src/loaders/loader-${env}.bin`, import.meta.url))));
+    });
+}
+
 test('Each FS2011 gets its own loader', async () => {
     for (const mcu of ['STM32F051C8', 'GD32F150C8', 'GD32F103C8']) {
         const hardware = `FS2011 (${mcu})`;
@@ -231,9 +247,6 @@ test('Each FS2011 gets its own loader', async () => {
     }
 });
 
-// The page, with the devices that are still disabled
-const enabledPage = page.replaceAll('disabled: true', 'disabled: false');
-
 for (const [hardware, env, flashSize, size, offset, pageSize, erased] of [
     ['FNIRSI GC-01 (CH32F103C8)', 'fnirsi-gc01_ch32f103r8', 0x10000, 0xa000, 0x4000, 0x400, [0xff, 0xff]],
     ['FNIRSI GC-01 (APM32F103CB)', 'fnirsi-gc01_apm32f103rb', 0x20000, 0xe000, 0x4000, 0x400, [0xff, 0xff]],
@@ -243,7 +256,7 @@ for (const [hardware, env, flashSize, size, offset, pageSize, erased] of [
     for (const factoryReset of [false, true]) {
         test(`${hardware} ${factoryReset ? 'factory reset' : 'update'}`, async () => {
             const custom = getTestFirmware(hardware, size, pageSize, offset);
-            const { browser, counter } = await runScenario(enabledPage, {
+            const { browser, counter } = await runScenario(page, {
                 counter: { ...gc01, hardware, flashSize, pageSize, erased }, custom, factoryReset
             });
 
@@ -271,7 +284,7 @@ for (const [hardware, env, flashSize, size, offset, pageSize, erased] of [
 for (const [command, count] of [[0x43, 2], [0x43, 20], [0x31, 1], [0x31, 80], [0x31, 143]]) {
     test(`FNIRSI GC-01 unplugged at command 0x${command.toString(16)} number ${count}`, async () => {
         const fail = (c, n) => (c === command && n === count) ? 'unplugged' : null;
-        const { browser, counter } = await runScenario(enabledPage, {
+        const { browser, counter } = await runScenario(page, {
             counter: { ...gc01, fail }, custom: getTestFirmware(gc01.hardware, 0xe000, 0x400, 0x4000)
         });
 
@@ -281,7 +294,7 @@ for (const [command, count] of [[0x43, 2], [0x43, 20], [0x31, 1], [0x31, 80], [0
 }
 
 test('FNIRSI GC-01 that does not reconnect', async () => {
-    const { browser, counter } = await runScenario(enabledPage, {
+    const { browser, counter } = await runScenario(page, {
         counter: { ...gc01, losesPermission: true }, custom: getTestFirmware(gc01.hardware, 0xe000, 0x400, 0x4000)
     });
 
@@ -432,13 +445,10 @@ const messages = {
     'FS-5000 too old': /starting with Rad Pro 3\.0\.2\. .*devices\/Bosean%20FS-5000\/install\.md/,
     'FS-5000 missing firmware': /Could not download/,
     'FS-600 too old': /starting with Rad Pro 4\.0\. .*devices\/Bosean%20FS-600%2C%20FS-1000\/install\.md/,
-    'FS-600 update': /can't update this device yet\. .*devices\/Bosean%20FS-600%2C%20FS-1000\/install\.md/,
-    'FNIRSI GC-03 update': /can't update this device yet\. .*devices\/FNIRSI%20GC-03\/install\.md/,
     'FNIRSI GC-03 too old': /starting with Rad Pro 4\.0\. .*devices\/FNIRSI%20GC-03\/install\.md/,
     'UT334A update': /can't update this device yet\. .*devices\/UNI-T%20UT334A\/install\.md/,
     'Unknown Rad Pro device': /Rad Pro is not compatible with this device/,
     'GMC-800V2 with the original firmware': /GMC-800V2 installation instructions/,
-    'GMC-800V2 update': /can't update this device yet\. .*devices\/GQ%20GMC-800\/install\.md/,
     'GMC-800V2 too old': /starting with Rad Pro 4\.0\. .*devices\/GQ%20GMC-800\/install\.md/,
     'Another GQ counter': /Rad Pro is not compatible with this device/,
     'No answer': /We couldn't detect your device/,

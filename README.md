@@ -7,9 +7,11 @@ The [Rad Pro web installer](https://gissio.github.io/radpro-installer/) allows y
 The Rad Pro Web Installer is compatible with the following Geiger counter models:
 
 * **FS2011:** Supports firmware updates only, from Rad Pro 4.0.
+* **Bosean FS-600, FS-1000:** Supports firmware updates only, from Rad Pro 4.0.
 * **Bosean FS-5000:** Supports firmware updates only.
-* **FNIRSI GC-01:** Supports firmware updates only, from Rad Pro 4.0.
+* **FNIRSI GC-01, GC-03:** Supports firmware updates only, from Rad Pro 4.0.
 * **GQ GMC-800:** Supports both installation and firmware updates.
+* **GQ GMC-800V2:** Supports firmware updates only, from Rad Pro 4.0.
 
 ## Development
 

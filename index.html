@@ -390,7 +390,6 @@ option:checked {
     "Bosean FS-600": {
       env: "bosean-fs600",
       folder: "Bosean FS-600, FS-1000",
-      disabled: true,
       firstSupportedVersion: "4.0",
       usesLoader: true,
       flashSize: 131072,
@@ -414,7 +413,6 @@ option:checked {
     "Bosean FS-1000": {
       env: "bosean-fs1000",
       folder: "Bosean FS-600, FS-1000",
-      disabled: true,
       firstSupportedVersion: "4.0",
       usesLoader: true,
       flashSize: 131072,
@@ -475,7 +473,6 @@ option:checked {
     "FNIRSI GC-03": {
       env: "fnirsi-gc03",
       folder: "FNIRSI GC-03",
-      disabled: true,
       firstSupportedVersion: "4.0",
       usesLoader: true,
       usesUSB: true,
@@ -511,7 +508,6 @@ option:checked {
     "GQ GMC-800V2": {
       env: "gq-gmc800v2",
       folder: "GQ GMC-800",
-      disabled: true,
       firstSupportedVersion: "4.0",
       usesLoader: true,
       usesUSB: true,
@@ -1656,7 +1652,7 @@ Please try one of these compatible browsers:</p>
         pushError(`This device can be updated from this page starting with Rad Pro ${firstSupportedVersion}. To install Rad Pro ${currentRadProVersion} for the first time, follow the ${instructionsHTML}.`);
         return;
       }
-      if (!("env" in installInfo) || installInfo.disabled) {
+      if (!("env" in installInfo)) {
         pushError(`The web installer can't update this device yet. To update it, follow the ${instructionsHTML}.`);
         return;
       }

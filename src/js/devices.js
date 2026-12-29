@@ -76,8 +76,7 @@ const gmc800Keys3 = {
     random: 'Press Power',
 };
 
-// Devices without env can't be updated with the web installer. Disabled devices
-// can't be updated yet: their loader has not been tested on a device.
+// Devices without env can't be updated with the web installer yet.
 //
 // folder: folder of the installation instructions in docs/devices
 // firstSupportedVersion: first version that can be updated (default: all)
@@ -95,7 +94,6 @@ export const installInfos = {
     'Bosean FS-600': {
         env: 'bosean-fs600',
         folder: 'Bosean FS-600, FS-1000',
-        disabled: true,
         firstSupportedVersion: '4.0',
         usesLoader: true,
         flashSize: 0x20000,
@@ -119,7 +117,6 @@ export const installInfos = {
     'Bosean FS-1000': {
         env: 'bosean-fs1000',
         folder: 'Bosean FS-600, FS-1000',
-        disabled: true,
         firstSupportedVersion: '4.0',
         usesLoader: true,
         flashSize: 0x20000,
@@ -180,7 +177,6 @@ export const installInfos = {
     'FNIRSI GC-03': {
         env: 'fnirsi-gc03',
         folder: 'FNIRSI GC-03',
-        disabled: true,
         firstSupportedVersion: '4.0',
         usesLoader: true,
         usesUSB: true,
@@ -216,7 +212,6 @@ export const installInfos = {
     'GQ GMC-800V2': {
         env: 'gq-gmc800v2',
         folder: 'GQ GMC-800',
-        disabled: true,
         firstSupportedVersion: '4.0',
         usesLoader: true,
         usesUSB: true,
