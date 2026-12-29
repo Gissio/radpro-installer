@@ -17,6 +17,7 @@ const run = name => runScenario(page, scenarios[name]);
 
 const installs = [
     'FS-5000 update',
+    'FS-5000 first supported version',
     'FS-5000 reinstall',
     'FS-5000 factory reset',
     'FS-5000 switched off after the update',
@@ -33,6 +34,7 @@ const installs = [
     'FS2011 rejected and lost data, retried',
     'FS2011 wrong writes, retried',
     'GMC-800 update',
+    'GMC-800 old version',
     'GMC-800 installation',
     'GMC-800DE installation',
     'GMC-800 recovery',
@@ -43,9 +45,10 @@ for (const name of installs) {
         const { browser, counter, firmware } = await run(name);
 
         assert.match(browser.html, /<h2>Step 5: /);
-        assert.doesNotMatch(browser.html, /<h2>Error/);
+        assert.doesNotMatch(browser.html, />Error</);
         assert.deepEqual(counter.flash.slice(0, firmware.length), firmware);
         assert.doesNotMatch(browser.html, /could not be set/);
+        assert.match(browser.html, /<p class="success"><b>(Rad Pro 3\.2|Your custom firmware) has been installed\./);
         assert.ok(counter.requests.includes('SET deviceTimeZone 2'));
         assert.ok(Math.abs(counter.clockError) <= 1);
     });
@@ -69,7 +72,7 @@ test('FS-5000 stays off after the update', async () => {
 
     assert.deepEqual(counter.flash.slice(0, firmware.length), firmware);
     assert.match(browser.html, /date and time could not be set.*<h2>Step 5: /s);
-    assert.doesNotMatch(browser.html, /<h2>Error/);
+    assert.doesNotMatch(browser.html, />Error</);
 });
 
 const runCustom = custom => runScenario(page,
@@ -87,7 +90,7 @@ for (const [name, { file, error }] of Object.entries(customFirmwares)) {
             assert.deepEqual(counter.flash.slice(0, file.length), file.slice(0, counter.flash.length));
         } else {
             assert.match(browser.html, error);
-            assert.match(browser.html, /Your device has not been changed/);
+            assert.match(browser.html, /Your device has not been changed\. Please reload this page to try again\./);
             assert.doesNotMatch(browser.html, /recovery instructions/);
             assert.ok(isUnchanged(counter));
         }
@@ -132,7 +135,7 @@ for (const [command, count] of [[0x43, 1], [0x43, 20], [0x31, 1], [0x31, 80], [0
         const scenario = scenarios['FS2011 update'];
         const fail = (c, n) => (c === command && n === count) ? 'unplugged' : null;
         const { browser, counter } = await runScenario(page, { ...scenario, counter: { ...scenario.counter, fail } });
-        assert.match(browser.html, /<h2>Error.*recovery instructions/s);
+        assert.match(browser.html, />Error<.*recovery instructions/s);
 
         // The loader keeps running: installing again works
         const mode = counter.mode;
@@ -144,6 +147,25 @@ for (const [command, count] of [[0x43, 1], [0x43, 20], [0x31, 1], [0x31, 80], [0
         assert.equal(counter.mode, 'radpro');
     });
 }
+
+test('A slower connection', async () => {
+    const getSpeeds = browser => browser.trace.filter(line => line.startsWith('open') && line.includes('even'))
+        .map(line => JSON.parse(line.slice(5)).baudRate);
+
+    const fast = await run('No answer');
+    assert.match(fast.browser.html, /<a href="\?slow">/);
+    assert.equal(getSpeeds(fast.browser)[0], 57600);
+
+    const slow = await runScenario(page, { ...scenarios['No answer'], slow: true });
+    assert.doesNotMatch(slow.browser.html, /<a href="\?slow">/);
+    assert.equal(getSpeeds(slow.browser)[0], 19200);
+
+    const slowUpdate = await run('FS-5000 slow baud rate');
+    assert.deepEqual(getSpeeds(slowUpdate.browser), [19200, 19200]);
+
+    // Loaders use a fixed speed
+    assert.doesNotMatch((await run('FS2011 always writes wrong')).browser.html, /<a href="\?slow">/);
+});
 
 test('Each FS2011 gets its own loader', async () => {
     for (const mcu of ['STM32F051C8', 'GD32F150C8', 'GD32F103C8']) {
@@ -164,9 +186,10 @@ const messages = {
     'FS-5000 failed erase': /Failed to erase flash memory/,
     'FS-5000 stops answering': /Failed to write flash memory/,
     'FS2011 always writes wrong': /Failed to write flash memory/,
-    'FS2011 too old': /not compatible with devices running Rad Pro 3\.2 or earlier/,
-    'FS-5000 too old': /not compatible with devices running Rad Pro 3\.0\.1 or earlier/,
+    'FS2011 too old': /starting with Rad Pro 4\.0\. .*devices\/FS2011\/install\.md/,
+    'FS-5000 too old': /starting with Rad Pro 3\.0\.2\. .*devices\/Bosean%20FS-5000\/install\.md/,
     'FS-5000 missing firmware': /Could not download/,
+    'FS-600 too old': /starting with Rad Pro 4\.0\. .*devices\/Bosean%20FS-600%2C%20FS-1000\/install\.md/,
     'FS-600 update': /web installer is not compatible with this device/,
     'FNIRSI GC-03': /web installer is not compatible with this device/,
     'Unknown Rad Pro device': /Rad Pro is not compatible with this device/,

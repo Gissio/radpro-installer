@@ -6,11 +6,16 @@ import { checkFirmware, downloadFirmware, eraseFirmware, flashBase, writeFirmwar
 import { detectLoaderDevice, startLoader } from './loaders.js';
 import { detectRadProDevice, startRadProBootloader, syncRadProDateAndTime } from './radpro.js';
 import { closePort, openPort, requestPort } from './serial.js';
-import { disableControls, getInstructionsHTML, getLanguagesHTML, initDropZone, pushError, pushException, pushHTML, pushProgress } from './ui.js';
+import { disableControls, getInstructionsHTML, getLanguagesHTML, initDropZone, pushError, pushHTML, pushProgress } from './ui.js';
 import { FirmwareError, log, sleep } from './utils.js';
 
 const startBootloaderTime = 500;
 const startAppTime = 1000;
+
+const reloadHTML = 'Please reload this page to try again.';
+
+// Lower speed of the system bootloader, for bad connections
+const isSlow = new URLSearchParams(window.location.search).has('slow');
 
 let deviceInfo = null;
 let customFirmware = null;
@@ -62,7 +67,7 @@ function updateOptions() {
 async function openBootloaderPort() {
     setCurrentOp('openBootloaderPort');
 
-    await openPort(document.getElementById('slowBaudRateInput').checked ? 19200 : 57600, 'even');
+    await openPort(isSlow ? 19200 : 57600, 'even');
 
     await resetGQDevice(true);
 }
@@ -93,6 +98,17 @@ async function setDateAndTime() {
     return false;
 }
 
+// Shows a failure of the device or the connection
+function pushFailure(message) {
+    // Loaders use a fixed speed
+    const slowHTML = (isSlow || installInfos[deviceInfo?.hardware]?.usesLoader) ? '' :
+        ' If it keeps failing, <a href="?slow">try a slower connection</a>.';
+
+    pushError(`${message} ${reloadHTML}${slowHTML}`);
+
+    pushHTML(`<p>If your device has become irresponsive, refer to the <a href="https://github.com/Gissio/radpro/blob/main/docs/recovery.md">recovery instructions</a>. If you plan to recover your device later, we recommend removing or disconnecting the battery.</p>`);
+}
+
 // Steps
 
 function start() {
@@ -120,9 +136,7 @@ Please try one of these compatible browsers:</p>
 
     pushHTML(`<h2>Step 1: Device Detection</h2>
 
-<p>To begin, ensure sure your device is powered on and connected via USB, then click <b>Continue</b>. This step is safe and will not modify your device.</p>
-
-<p><span class="tableEntry">Slow baud rate:</span><input type="checkbox" id="slowBaudRateInput"/></p>
+<p>To begin, make sure your device is powered on and connected via USB, then click <b>Continue</b>. This step is safe and will not modify your device.</p>
 
 <p><button type="button" id="step1Button">Continue</button></p>`);
 
@@ -151,7 +165,7 @@ async function step1() {
         }
 
         if (deviceInfo === null) {
-            pushError(`We couldn't detect your device.`);
+            pushFailure(`We couldn't detect your device.`);
 
             return;
         }
@@ -176,27 +190,27 @@ async function step1() {
         }
 
         if (!(deviceInfo.hardware in installInfos)) {
-            pushError(`Unfortunately, Rad Pro is not compatible with this device.`, false);
+            pushError(`Unfortunately, Rad Pro is not compatible with this device.`);
 
             return;
         }
 
         const installInfo = installInfos[deviceInfo.hardware];
+        const { folder, firstSupportedVersion } = installInfo;
+        if (firstSupportedVersion && (deviceInfo.software === Software.RadPro) && (deviceInfo.version < `Rad Pro ${firstSupportedVersion}`)) {
+            pushError(`This device can be updated from this page starting with Rad Pro ${firstSupportedVersion}. To install Rad Pro ${currentRadProVersion} for the first time, follow the <a href="https://github.com/Gissio/radpro/blob/main/docs/devices/${encodeURIComponent(folder)}/install.md">installation instructions</a>.`);
+
+            return;
+        }
+
         if (!('env' in installInfo) || installInfo.disabled) {
-            pushError(`Unfortunately, the Rad Pro web installer is not compatible with this device. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`, false);
+            pushError(`Unfortunately, the Rad Pro web installer is not compatible with this device. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`);
 
             return;
         }
 
         if (deviceInfo.hardware.startsWith('GQ ')) {
             pushHTML(`<p>To revert to the original firmware after installing Rad Pro, contact GQ Electronics at <a href="mailto:support@gqelectronicsllc.com">support@gqelectronicsllc.com</a>. Provide your device model and serial number, and request the latest firmware update.</p>`);
-        } else if (deviceInfo.software === Software.RadPro) {
-            const { lastUnsupportedVersion } = installInfo;
-            if (deviceInfo.version <= `Rad Pro ${lastUnsupportedVersion}`) {
-                pushError(`Unfortunately, the Rad Pro web installer is not compatible with devices running Rad Pro ${lastUnsupportedVersion} or earlier. Visit the <a href="https://github.com/Gissio/radpro">Rad Pro website</a> for detailed update instructions.`, false);
-
-                return;
-            }
         }
 
         pushHTML(`<h2>Step 2: Configure Installation</h2>
@@ -205,7 +219,7 @@ async function step1() {
 
 <p id="defaultFirmwareP"><span class="tableEntry">Language:</span>${getLanguagesHTML(deviceInfo.languageCode)}</p>
 <p id="customFirmwareP"><span class="tableEntry">File:</span><span id="customFirmwareFileSpan"></span></p>
-<p id="factoryResetP"><span class="tableEntry">Factory reset:</span><input type="checkbox" id="factoryResetInput"/></p>
+<p id="factoryResetP"><span class="tableEntry">Factory reset:</span><input type="checkbox" id="factoryResetInput"/> Erases the settings and the data log</p>
 
 <p>To start the installation, click <b>Continue</b>. During the process:</p>
 
@@ -221,7 +235,9 @@ async function step1() {
 
         updateOptions();
     } catch (error) {
-        pushException(error);
+        pushFailure(`The previous action was unsuccessful: <b>${error.message}</b></p>
+
+<p>`);
 
         throw error;
     }
@@ -254,9 +270,9 @@ async function step2() {
                 throw error;
             }
 
-            pushError(isCustom ?
-                `${error.message} Your device has not been changed.` :
-                `The firmware was not downloaded correctly: its checksum is wrong. Your device has not been changed. Please reload this page to try again.`, false);
+            const message = isCustom ? error.message :
+                'The firmware was not downloaded correctly: its checksum is wrong.';
+            pushError(`${message} Your device has not been changed. ${reloadHTML}`);
 
             return;
         }
@@ -305,6 +321,8 @@ async function step2() {
             pushHTML(`<p>The date and time could not be set. Make sure your device is on, and set them in <b>Settings &gt; Date and time</b>.</p>`);
         }
 
+        pushHTML(`<p class="success"><b>${isCustom ? 'Your custom firmware' : `Rad Pro ${currentRadProVersion}`} has been installed.</b></p>`);
+
         await closePort();
 
         sendSuccessAnalytics();
@@ -327,7 +345,9 @@ ${getInstructionsHTML(deviceInfo.hardware)}
 <li>👥 <b>Help us grow</b> — share Rad Pro on social networks, forums, or with fellow enthusiasts!</li>
 </ul>`);
     } catch (error) {
-        pushException(error);
+        pushFailure(`The previous action was unsuccessful: <b>${error.message}</b></p>
+
+<p>`);
 
         throw error;
     }

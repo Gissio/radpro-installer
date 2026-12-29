@@ -153,7 +153,10 @@ export const scenarios = {
     'FS-5000 stays off after the update': { counter: { ...devices.fs5000, ...radpro, staysOff: true } },
     'FS-5000 starts slowly after the update': { counter: { ...devices.fs5000, ...radpro, bootRequests: 3 } },
     'FS-5000 missing firmware': { counter: { ...devices.fs5000, ...radpro }, missing: true },
-    'FS-600 update': { counter: { ...devices.fs600, ...radpro } },
+    'FS-600 too old': { counter: { ...devices.fs600, ...radpro, version: '3.2/en' } },
+    'FS-600 update': { counter: { ...devices.fs600, ...radpro, version: '4.0/en' } },
+    'FS-5000 first supported version': { counter: { ...devices.fs5000, ...radpro, version: '3.0.2/en' } },
+    'GMC-800 old version': { counter: { ...devices.gmc800, ...radpro, version: '3.0/en' } },
     'FS2011 update': { counter: fs2011, custom: fs2011Firmware },
     'FS2011 factory reset': { counter: fs2011, custom: fs2011Firmware, factoryReset: true },
     'FS2011 rejected and lost data, retried': {
@@ -193,10 +196,9 @@ export async function runScenario(page, { counter: options, runningCounter, afte
 
         return damaged ? change(firmware, 0x4000) : firmware;
     };
-    const browser = new Browser(page, counter, { serial, language, analytics, download });
+    const browser = new Browser(page, counter, { serial, language, analytics, download, search: slow ? '?slow' : '' });
 
     if (serial !== false) {
-        browser.elements.slowBaudRateInput.checked = !!slow;
         await browser.click();
         if (after) {
             // Name used by Rad Pro

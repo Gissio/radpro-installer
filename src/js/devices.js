@@ -3,7 +3,8 @@
 export const currentRadProVersion = '3.2';
 
 const fs2011 = {
-    lastUnsupportedVersion: '3.2',
+    folder: 'FS2011',
+    firstSupportedVersion: '4.0',
     usesLoader: true,
     flashSize: 0x10000,
     flashPageSize: 0x400,
@@ -25,7 +26,8 @@ const fs2011 = {
 // Devices without env can't be updated with the web installer. Disabled devices
 // can't be updated yet: their loader has not been tested on a device.
 //
-// lastUnsupportedVersion: last version that can't be updated
+// folder: folder of the installation instructions in docs/devices
+// firstSupportedVersion: first version that can be updated (default: all)
 // usesLoader: whether the device is updated with a loader (see loaders.js)
 // keys: how to start each action of keyActions
 export const installInfos = {
@@ -34,8 +36,9 @@ export const installInfos = {
     'FS2011 (GD32F103C8)': { env: 'fs2011-gd32f103c8', ...fs2011 },
     'Bosean FS-600': {
         env: 'bosean-fs600',
+        folder: 'Bosean FS-600, FS-1000',
         disabled: true,
-        lastUnsupportedVersion: '3.2',
+        firstSupportedVersion: '4.0',
         usesLoader: true,
         flashSize: 0x20000,
         flashPageSize: 0x800,
@@ -55,8 +58,9 @@ export const installInfos = {
     },
     'Bosean FS-1000': {
         env: 'bosean-fs1000',
+        folder: 'Bosean FS-600, FS-1000',
         disabled: true,
-        lastUnsupportedVersion: '3.2',
+        firstSupportedVersion: '4.0',
         usesLoader: true,
         flashSize: 0x20000,
         flashPageSize: 0x800,
@@ -74,7 +78,8 @@ export const installInfos = {
     },
     'Bosean FS-5000': {
         env: 'bosean-fs5000',
-        lastUnsupportedVersion: '3.0.1',
+        folder: 'Bosean FS-5000',
+        firstSupportedVersion: '3.0.2',
         productId: 0x435,
         uniqueIdAddress: 0x1fff7590,
         flashSize: 0x40000,
@@ -186,7 +191,7 @@ export const Software = {
 // Returns the devices whose firmware is published in the current version
 export function getPublishedEnvs() {
     return Object.values(installInfos)
-        .filter(({ env, lastUnsupportedVersion = '' }) => env && (currentRadProVersion > lastUnsupportedVersion))
+        .filter(({ env, firstSupportedVersion = '' }) => env && (currentRadProVersion >= firstSupportedVersion))
         .map(({ env }) => env);
 }
 

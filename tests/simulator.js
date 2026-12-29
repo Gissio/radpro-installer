@@ -500,7 +500,7 @@ export class Browser {
     window = new Element('window', this.trace, 'window');
 
     // download(path) returns the content of a firmware, or null
-    constructor(page, counter, { download = () => null, serial = true, language = 'en-US', analytics = true } = {}) {
+    constructor(page, counter, { download = () => null, serial = true, language = 'en-US', analytics = true, search = '' } = {}) {
         this.addElement('div', 'dropZone');
         this.addElement('div', 'container').insertAdjacentHTML = (position, html) => this.addHTML(html);
 
@@ -532,7 +532,7 @@ export class Browser {
             console: { log() { } },
             document,
             navigator,
-            location: { href: 'http://localhost/', search: '' },
+            location: { href: 'http://localhost/' + search, search },
             performance: { now: () => this.clock.now },
             setTimeout: (callback, timeMs) => this.clock.setTimeout(callback, timeMs),
             scrollTo() { },
@@ -606,7 +606,7 @@ export class Browser {
             result.catch(reason => this.window.dispatch('unhandledrejection', { reason }));
         }
 
-        const isDone = () => /<h2>(Error|Step 2: |Step 5: )/.test(this.html.slice(start));
+        const isDone = () => /(>Error<|<h2>Step 2: |<h2>Step 5: )/.test(this.html.slice(start));
         await this.clock.runUntil(isDone, 300000);
         // What comes after the last text
         for (let i = 0; i < 20; i++) {

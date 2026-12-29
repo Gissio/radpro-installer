@@ -9,23 +9,16 @@ export function pushHTML(html) {
     window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 }
 
-export function pushError(message, recoverable = true) {
+// Shows why the installation can't go on
+export function pushError(message) {
     // The device may be disconnected
     closePort().catch(() => { });
 
     disableControls();
 
-    pushHTML(`<h2>Error</h2>
+    pushHTML(`<div class="error"><h2>Error</h2>
 
-<p>${message}${recoverable ? ' Please reload this page to try again.' : ''}</p>`);
-
-    if (recoverable) {
-        pushHTML(`<p>If your device has become irresponsive, refer to the <a href="https://github.com/Gissio/radpro/blob/main/docs/recovery.md">recovery instructions</a>. If you plan to recover your device later, we recommend removing or disconnecting the battery.</p>`);
-    }
-}
-
-export function pushException(error) {
-    pushError(`The previous action was unsuccessful: <b>${error.message}</b></p><p>`);
+<p>${message}</p></div>`);
 }
 
 export function disableControls() {
@@ -37,9 +30,10 @@ export function disableControls() {
 // Shows a task, and returns a function which updates its progress (0 to 1)
 export function pushProgress(task) {
     const id = `progress${document.querySelectorAll('span').length}`;
-    pushHTML(`<p>${task} (<span id="${id}">0%</span>)...</p>`);
+    pushHTML(`<p>${task} (<span id="${id}">0%</span>)...<progress id="${id}Bar" value="0"></progress></p>`);
 
     return value => {
+        document.getElementById(`${id}Bar`).value = value;
         document.getElementById(id).innerText = Math.floor(100 * value) + '%';
     };
 }
@@ -66,18 +60,14 @@ ${items.join('\n')}
 </ul>`;
     });
 
-    const tube = selectTube ? `<p>After installation:</p>
+    const tube = selectTube ?
+        `<p>First, select your Geiger-Müller tube in <b>Settings &gt; Geiger tube &gt; Tube type</b>.</p>` : '';
 
-<ul>
-<li>Open <b>Settings &gt; Geiger tube &gt; Tube type</b>.</li>
-<li>Select the option matching your Geiger-Müller tube.</li>
-</ul>` : '';
+    return `${tube}
 
-    return `<p>Use the following controls to operate your device:</p>
+<p>Use the following controls to operate your device:</p>
 
-${sections.join('\n')}
-
-${tube}`;
+${sections.join('\n')}`;
 }
 
 // Calls onFile when a file is dropped on the page
