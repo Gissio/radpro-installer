@@ -84,6 +84,9 @@ const isUnchanged = counter => counter.flash.every(value => value === 0x55) &&
 for (const [name, { file, error }] of Object.entries(customFirmwares)) {
     for (const dropFirst of [false, true]) test(`Custom firmware: ${name}, dropped ${dropFirst ? 'before' : 'after'} detecting the device`, async () => {
         const { browser, counter } = await runCustom(file, dropFirst);
+        // Only shown in step 2
+        assert.equal(browser.elements.step1FirmwareP.style.display, 'none');
+        assert.equal(browser.elements.customFirmwareP.style.display, '');
         const { step1FirmwareSpan, customFirmwareErrorDiv } = browser.elements;
 
         assert.equal(step1FirmwareSpan.text, 'custom.bin');

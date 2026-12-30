@@ -99,6 +99,7 @@ function updateOptions() {
 
     element('defaultFirmwareP').style.display = (isCustom || !canInstall) ? 'none' : '';
     showCustomFirmwareName('custom');
+    element('step1FirmwareP').style.display = 'none';
 
     // The memory of other firmwares is always erased
     const canKeepData = isCustom || isRadPro;

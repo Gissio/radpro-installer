@@ -1545,6 +1545,7 @@ ${sections.join("\n")}`;
     element("step2Button").disabled = !canInstall;
     element("defaultFirmwareP").style.display = isCustom || !canInstall ? "none" : "";
     showCustomFirmwareName("custom");
+    element("step1FirmwareP").style.display = "none";
     const canKeepData = isCustom || isRadPro;
     element("factoryResetP").style.display = canKeepData ? "" : "none";
     element("factoryResetInput").checked = !canKeepData;
