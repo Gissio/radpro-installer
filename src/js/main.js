@@ -274,7 +274,7 @@ async function step1() {
 <p id="defaultFirmwareP"><span class="tableEntry">Language:</span>${getLanguagesHTML(deviceInfo.languageCode)}</p>
 <p id="customFirmwareP"><span class="tableEntry">File:</span><span id="customFirmwareSpan"></span></p>
 <div id="customFirmwareErrorDiv" class="error" style="display: none"></div>
-<p id="factoryResetP"><span class="tableEntry">Factory reset:</span><input type="checkbox" id="factoryResetInput"/> Erases the settings and the data log</p>
+<p id="factoryResetP"><span class="tableEntry">Factory reset:</span><input type="checkbox" id="factoryResetInput"/> Erase the settings and the data log</p>
 
 <p>To start the installation, click <b>Continue</b>. During the process:</p>
 
